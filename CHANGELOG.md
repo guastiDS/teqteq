@@ -3,6 +3,44 @@
 Métricas do judge: `node src/sim.js 300 <esq> <dir>` (5 seeds × 60 pontos).
 "humano:σ" = humano sintético (posicionamento assistido + erro de timing ~N(0,σ) em segundos).
 
+## v0.3.1 — 2026-12-11
+**Telemetria da v0.3** (primeiro lote real via link do GitHub, 20 registros, 12 aparelhos; `src=bola` e `src=amigos`):
+
+| Indicador | Valor |
+|---|---|
+| Partidas terminadas, regra Oficial (15) | **0 de 6** (largaram em 2×5, 4×0, 6×2, 0×1, 5×6, 3×4) |
+| Partidas terminadas, regra Rápido (7) | **4 de 5** |
+| Pontos ganhos pelo humano: fácil / médio / difícil | **88%** / 56% / 38% |
+| Bicicletas por partida (Pedro, Rápido) | 13; Leo: 7 em 7 pontos; um rali de 49 passadas com 9 bicicletas |
+| Treino | 2 terminados, 2 pulados, 1 abandonado; etapa da mira é a mais lenta (24–34 s, 7–8 tentativas) |
+| Apertos perdidos | maioria com a bola logo acima da cabeça (h 2,0–2,4 m), aperto cedo |
+
+**Feedback**
+- Leo: "espacinho apertado verticalmente; bicicleta devia rodar ao contrário".
+- Amigo: "a tela do treino fica na frente do jogo; o feedback não confirma que foi enviado".
+- Pedro: "pouca diferença entre K e J (fora a bicicleta), o ataque podia ter mais impacto; o boneco às vezes vai sozinho até a bola".
+- Mumu: "nada irritou, achei divertido".
+- Contexto: o CSI comprou ~8 mesas e o esporte virou modalidade das olimpíadas internas (ver BACKLOG).
+
+**Mudanças**
+- **Rápido (7) vira a regra padrão** para todos (uma vez); Oficial e Lazer continuam como opção.
+- **Bicicleta:** o atleta vira de costas para a rede e cai para trás, mandando a bola por cima da cabeça.
+- **Recuperação após golpe:** 1,0 s caído depois da bicicleta e 0,6 s depois do peixinho, sem andar nem tocar. Repetir bicicleta passa a ter custo.
+- **Ataque com mais impacto:** trajetória mais rasante (folga sobre a rede: cabeça 0,10→0,06, peito 0,18→0,12, coxa 0,28→0,20, pé 0,32→0,24), som de chute, rastro e leve tremida.
+- **Assistido mais sutil:** o ajuste fino só age a até 0,4 m (antes 0,7) e mais devagar.
+- **Cabeça alcança até 2,2 m** (antes 1,98), para cortar o aperto cedo com a bola logo acima.
+- **Fácil mais forte:** miss 0,12→0,09, err 0,17→0,14, aimNoise 0,45→0,38.
+- **Treino:** tarja compacta no topo (menor em telas baixas); etapa da mira mais fácil (fundo > 0,6 L, curta < 0,5 L).
+- **Feedback:** botão "Enviar feedback" com confirmação real ("✓ Feedback enviado" só se o envio funcionou; senão "Tentar de novo" + WhatsApp). "Jogar de novo" fica separado.
+- **Telas baixas (altura ≤ 430 px):** botões menores e mais transparentes, placar e pausa compactos.
+- Evento de toque traz `kind` (controle/ataque).
+
+**Judge**
+- Bots médio × médio: 43% esq., 4,75 passadas por ponto, 0 erros.
+- Acerto dos golpes (Monte Carlo): bicicleta 86%, peixinho 81%, chute 81%.
+- Ajuda nas regras: ok.
+- Feedback sem rede mostra "Tentar de novo" (o teste pegou e corrigiu um falso "enviado").
+
 ## v0.3 — 2026-12-11 (beta — candidata a MVP)
 **Motivado por:** dois jogadores independentes usaram "monótono" (Rodrigo: "monótono para receber e movimentar o boneco"; amigo do exploit do saque). Nos dados, o modo automático corrigia cerca de 30% dos toques e andava pelo jogador; o único que jogou no manual (Igor) foi o mais preciso (3% de apertos perdidos).
 

@@ -12,10 +12,11 @@ const FutmesaCore = (() => {
     R: 0.11,             // raio da bola (circunferência ~69 cm)
     E_TABLE: 0.74, F_TABLE: 0.9, E_FLOOR: 0.45, E_NET: 0.25,
     SERVE_LINE: 2.0,     // linha de saque a 2 m do fundo da mesa
-    SERVE_VX: 5.0, SERVE_MAX: 3.3, // saque: vx máx. 5 m/s; sacador no máx. a 3,3 m do fundo
+    SERVE_VX: 5.0, SERVE_MAX: 3.3, DOWN_BIKE: 1.0, DOWN_DIVE: 0.6, // tempo no chão após bicicleta/peixinho
+    // saque: vx máx. 5 m/s; sacador no máx. a 3,3 m do fundo
     P_SPEED: 3.8, P_JUMP: 3.2, P_MIN_X: 0.35, P_MAX_X: 5.4,
     // zonas de contato (altura relativa aos pés)
-    ZONES: [['pe', -0.1, 0.45], ['coxa', 0.45, 0.9], ['peito', 0.9, 1.42], ['cabeca', 1.42, 1.98]],
+    ZONES: [['pe', -0.1, 0.45], ['coxa', 0.45, 0.9], ['peito', 0.9, 1.42], ['cabeca', 1.42, 2.2]],
     REACH: 0.48, HEAD_REACH: 0.34, CONTACT_OFF: 0.22, BACK_REACH: 0.25,
     SWING_T: 0.3, CONTACT_CD: 0.2,
     DT: 1 / 240,
@@ -116,7 +117,7 @@ const FutmesaCore = (() => {
   function attackVelocity(bx, by, side, aim, zone, rand, move, q = 0.7, lob = false) {
     const tx = -side * C.L * (0.2 + 0.6 * clamp(aim, 0, 1));
     const ty = tableY(tx) + C.R;
-    const margin = (move ? MOVES[move].margin : ({ cabeca: 0.1, peito: 0.18, coxa: 0.28, pe: 0.32 }[zone] ?? 0.3)) + (lob ? 0.75 : 0);
+    const margin = (move ? MOVES[move].margin : ({ cabeca: 0.06, peito: 0.12, coxa: 0.2, pe: 0.24 }[zone] ?? 0.22)) + (lob ? 0.75 : 0);
     let out = null;
     let ha = 0;
     if (move) { // tiro rasante: fixa a velocidade horizontal e acha o vy que cai no alvo, reduzindo até passar a rede
@@ -131,7 +132,7 @@ const FutmesaCore = (() => {
     }
     ha = Math.max(by + 0.05, NET_TOP + C.R + margin);
     const flatOk = !!out;
-    if (!flatOk) { move = null; ha = Math.max(by + 0.05, NET_TOP + C.R + ({ cabeca: 0.1, peito: 0.18, coxa: 0.28, pe: 0.32 }[zone] ?? 0.3) + (lob ? 0.75 : 0)); } // rasante impossível: vira ataque normal
+    if (!flatOk) { move = null; ha = Math.max(by + 0.05, NET_TOP + C.R + ({ cabeca: 0.06, peito: 0.12, coxa: 0.2, pe: 0.24 }[zone] ?? 0.22) + (lob ? 0.75 : 0)); } // rasante impossível: vira ataque normal
     for (let k = 0; k < 30 && !flatOk; k++) {
       const vy0 = Math.sqrt(2 * C.G * Math.max(0.001, ha - by));
       const t1 = vy0 / C.G, t2 = Math.sqrt(2 * Math.max(0.001, ha - ty) / C.G), T = t1 + t2;
@@ -244,10 +245,10 @@ const FutmesaCore = (() => {
     }
   }
 
-  function onTouch(g, side, zone, move, q) {
+  function onTouch(g, side, zone, move, q, kind) {
     const r = g.r;
     g.stats.touches++;
-    emit(g, { type: 'touch', side, zone, move: move || null, q: q == null ? null : +q.toFixed(2) });
+    emit(g, { type: 'touch', side, zone, move: move || null, q: q == null ? null : +q.toFixed(2), kind: kind || 'control' });
     if (g.phase === 'possession') {
       if (side !== r.owner) return fault(g, side, 'Tocou na bola do adversário');
       if (r.serveKick) return fault(g, side, 'Dois toques no saque');
@@ -359,6 +360,12 @@ const FutmesaCore = (() => {
   }
 
   function updatePlayer(g, p, inp, dt) {
+    if (p.down > 0) { // caído depois do golpe: não anda, não pula
+      p.down -= dt; p.vx = 0; p.swing = null;
+      p.vy -= C.G * dt; p.y = Math.max(0, p.y + p.vy * dt); if (p.y <= 0) p.vy = 0;
+      p.cd = Math.max(0, p.cd - dt); p.flash = Math.max(0, p.flash - dt);
+      return;
+    }
     const serving = g.phase === 'serve' && p.side === g.server;
     p.vx = clamp(inp.move || 0, -1, 1) * C.P_SPEED * (inp.speed || 1);
     if (inp.jump && p.y <= 0 && !serving) p.vy = C.P_JUMP;
@@ -382,7 +389,7 @@ const FutmesaCore = (() => {
     g.t += dt; g.phaseT += dt;
     for (const s of [-1, 1]) {
       const p = g.players[s], inp = inputs[s] || {};
-      if ((inp.control || inp.attack) && !p.swing) { p.swing = { type: inp.attack ? 'attack' : 'control', t: C.SWING_T, aim: inp.aim ?? 0.6, lob: !!inp.lob }; emit(g, { type: 'swing', side: s, kind: p.swing.type, phase: g.phase }); }
+      if ((inp.control || inp.attack) && !p.swing && !(p.down > 0)) { p.swing = { type: inp.attack ? 'attack' : 'control', t: C.SWING_T, aim: inp.aim ?? 0.6, lob: !!inp.lob }; emit(g, { type: 'swing', side: s, kind: p.swing.type, phase: g.phase }); }
       p.assist = !!inp.assist; p.moves = !!inp.moves;
       updatePlayer(g, p, inp, dt);
     }
@@ -411,7 +418,7 @@ const FutmesaCore = (() => {
     // contatos
     for (const s of [-1, 1]) {
       const p = g.players[s], b = g.ball;
-      if (!p.swing || p.cd > 0) continue;
+      if (!p.swing || p.cd > 0 || p.down > 0) continue;
       if (sideOf(b.x) !== s) continue;
       const z = contactZone(p, b);
       if (!z) continue;
@@ -436,8 +443,9 @@ const FutmesaCore = (() => {
       if (sw.lob) move = null;
       if (move && !v.move) { move = null; part = zone; } // golpe impossível daqui: toque normal com o membro real
       p.swing = null; p.cd = C.CONTACT_CD; p.lastZone = part; p.flash = move ? 0.6 : 0.3; p.move = move;
+      if (move === 'bicicleta') p.down = C.DOWN_BIKE; else if (move === 'peixinho') p.down = C.DOWN_DIVE;
       p.hit = { x: b.x, y: b.y, q };
-      const ok = onTouch(g, s, part, move, q);
+      const ok = onTouch(g, s, part, move, q, kind);
       b.vx = v.vx; b.vy = v.vy; b._edgeHit = false;
       if (!ok) return;
     }

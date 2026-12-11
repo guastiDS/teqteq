@@ -3,7 +3,7 @@ const FutmesaAI = (() => {
   const F = (typeof FutmesaCore !== 'undefined') ? FutmesaCore : require('./core.js');
   const { C } = F;
   const LEVELS = {
-    facil: { react: 0.2, speed: 0.82, err: 0.17, aggr: 0.22, aimNoise: 0.45, miss: 0.12, mix: { normal: 0.8, deep: 0.1, short: 0.1 } },
+    facil: { react: 0.18, speed: 0.84, err: 0.14, aggr: 0.25, aimNoise: 0.38, miss: 0.09, mix: { normal: 0.8, deep: 0.1, short: 0.1 } },
     medio: { react: 0.16, speed: 0.86, err: 0.18, aggr: 0.4, aimNoise: 0.3, miss: 0.11, mix: { normal: 0.5, deep: 0.15, short: 0.15, lob: 0.1, power: 0.1 } },
     dificil: { react: 0.1, speed: 0.93, err: 0.12, aggr: 0.6, aimNoise: 0.18, miss: 0.06, mix: { normal: 0.3, smart: 0.3, lob: 0.1, power: 0.3 } },
   };

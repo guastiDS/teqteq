@@ -42,6 +42,7 @@ Opcional: um toque de jogabilidade por cenário (vento na praia, torcida no bote
 - Golpes, personagens e nomes **próprios**, sem copiar franquias.
 
 ## 4. Modo campeonato
+- **Oportunidade real (2026-12-11):** o CSI comprou cerca de 8 mesas e o esporte virou modalidade das olimpíadas internas do clube. Um link com `?src=csi`, um ranking ou um torneio interno no jogo pode virar um canal de divulgação e de teste com jogadores de verdade.
 - Chaveamento contra bots ou amigos, ligado ao cenário de torneio.
 
 ## 5. Publicação no itch.io (Bernardo, 2026-12-11)
