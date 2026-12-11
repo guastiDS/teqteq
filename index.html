@@ -48,7 +48,7 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:16px/1
 
 <style>
 .ov{position:fixed;inset:0;display:grid;place-items:center;background:rgba(6,14,22,.66);backdrop-filter:blur(4px);padding:16px;overflow:auto}
-.ov[hidden]{display:none}.ov{touch-action:pan-y}
+.ov[hidden]{display:none}.ov{touch-action:pan-y;z-index:20}
 .card{background:#10283b;border:1px solid rgba(255,255,255,.12);border-radius:20px;padding:20px 22px;width:min(560px,100%);box-shadow:0 20px 60px rgba(0,0,0,.5)}
 .card h1{margin:0 0 4px;font-size:40px;line-height:1.05;font-weight:800;letter-spacing:-.5px}
 .card h1 b{color:var(--acc)}
@@ -102,7 +102,7 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:16px/1
 .first{font-size:13px;color:var(--acc);margin:8px 0 0}.priv{font-size:12px;opacity:.6;margin:10px 0 0}
 input,textarea{width:100%;min-height:44px;border-radius:12px;border:1px solid rgba(255,255,255,.25);background:rgba(255,255,255,.06);color:var(--ink);font:16px var(--f);padding:8px 12px}
 textarea{min-height:56px;height:56px;resize:vertical}@media (max-height:520px){textarea{min-height:42px;height:42px}}
-.coach{position:fixed;top:calc(max(8px,env(safe-area-inset-top)) + 58px);left:50%;transform:translateX(-50%);background:rgba(255,210,63,.95);color:#1a1300;border-radius:14px;padding:8px 16px;text-align:center;font-weight:800;font-size:17px;max-width:92vw}
+.coach{z-index:10;pointer-events:none;position:fixed;top:calc(max(8px,env(safe-area-inset-top)) + 58px);left:50%;transform:translateX(-50%);background:rgba(255,210,63,.95);color:#1a1300;border-radius:14px;padding:8px 16px;text-align:center;font-weight:800;font-size:17px;max-width:92vw}
 .coach small{display:block;font-weight:500;font-size:13px}.coach[hidden]{display:none}
 .skip{position:fixed;top:max(8px,env(safe-area-inset-top));left:max(10px,env(safe-area-inset-left));min-height:44px;padding:0 14px;border-radius:12px;border:0;background:var(--glass);color:var(--ink);font:700 14px var(--f)}.skip[hidden]{display:none}
 .fb h2{font-size:15px;margin:12px 0 4px;font-weight:700;opacity:.9}
@@ -435,11 +435,13 @@ const FutmesaCore = (() => {
   }
 
   function updatePlayer(g, p, inp, dt) {
-    const locked = g.phase === 'serve' && p.side === g.server;
-    p.vx = locked ? 0 : clamp(inp.move || 0, -1, 1) * C.P_SPEED * (inp.speed || 1);
-    if (inp.jump && p.y <= 0 && !locked) p.vy = C.P_JUMP;
+    const serving = g.phase === 'serve' && p.side === g.server;
+    p.vx = clamp(inp.move || 0, -1, 1) * C.P_SPEED * (inp.speed || 1);
+    if (inp.jump && p.y <= 0 && !serving) p.vy = C.P_JUMP;
     p.x += p.vx * dt;
-    const lo = p.side * C.P_MIN_X, hi = p.side * C.P_MAX_X;
+    // no saque o sacador anda livremente, mas atrás da linha de saque (2 m do fundo)
+    const minX = serving ? C.L + C.SERVE_LINE + 0.05 : C.P_MIN_X;
+    const lo = p.side * minX, hi = p.side * C.P_MAX_X;
     p.x = clamp(p.x, Math.min(lo, hi), Math.max(lo, hi));
     p.vy -= C.G * dt; p.y += p.vy * dt;
     if (p.y < 0) { p.y = 0; p.vy = 0; }
@@ -829,11 +831,17 @@ let rotPaused = false;
 function checkRotate() {
   const p = portrait() && running;
   $('rotate').hidden = !p;
+  if (mode === 'training') { $('coach').hidden = p || paused; $('skipBtn').hidden = p || paused; }
   if (p && !paused) { paused = true; rotPaused = true; }
   else if (!p && rotPaused) { paused = false; rotPaused = false; }
 }
 addEventListener('resize', checkRotate); addEventListener('orientationchange', () => setTimeout(checkRotate, 200));
-function togglePause() { if (!running) return; paused = !paused; $('start').hidden = !paused; if (paused) $('goBtn').textContent = 'Novo jogo'; }
+function togglePause() {
+  if (!running) return; paused = !paused; $('start').hidden = !paused;
+  if (paused) $('goBtn').textContent = 'Novo jogo';
+  const tr0 = mode === 'training';
+  $('coach').hidden = paused || !tr0; $('skipBtn').hidden = paused || !tr0;
+}
 $('menuBtn').addEventListener('click', togglePause);
 document.addEventListener('visibilitychange', () => {
   if (document.hidden && running) {

@@ -150,11 +150,17 @@ let rotPaused = false;
 function checkRotate() {
   const p = portrait() && running;
   $('rotate').hidden = !p;
+  if (mode === 'training') { $('coach').hidden = p || paused; $('skipBtn').hidden = p || paused; }
   if (p && !paused) { paused = true; rotPaused = true; }
   else if (!p && rotPaused) { paused = false; rotPaused = false; }
 }
 addEventListener('resize', checkRotate); addEventListener('orientationchange', () => setTimeout(checkRotate, 200));
-function togglePause() { if (!running) return; paused = !paused; $('start').hidden = !paused; if (paused) $('goBtn').textContent = 'Novo jogo'; }
+function togglePause() {
+  if (!running) return; paused = !paused; $('start').hidden = !paused;
+  if (paused) $('goBtn').textContent = 'Novo jogo';
+  const tr0 = mode === 'training';
+  $('coach').hidden = paused || !tr0; $('skipBtn').hidden = paused || !tr0;
+}
 $('menuBtn').addEventListener('click', togglePause);
 document.addEventListener('visibilitychange', () => {
   if (document.hidden && running) {

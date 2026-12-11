@@ -3,6 +3,22 @@
 Métricas do judge: `node src/sim.js 300 <esq> <dir>` (5 seeds × 60 pontos).
 "humano:σ" = humano sintético (posicionamento assistido + erro de timing ~N(0,σ) em segundos).
 
+## v0.2.5 — 2026-12-11
+**Dados e feedback**
+- Igor (v0.2.4, médio, regras Lazer, posicionamento **manual**, ajuda ligada): 11×3, 3% de apertos perdidos em jogo (3/95), 22 correções da ajuda. É o 3º jogador a vencer o médio. Sinal forte de que o médio está fácil (n = 3 jogadores; só ajustar com mais dados).
+- Feedback de áudio de amigo: "muito divertido, intuitivo, fácil de pegar". Entendeu as regras jogando.
+- Bug 1: a tarja amarela do treino e o botão "Pular treino" ficavam por cima do menu ao pausar (print).
+- Bug 2: o sacador não podia andar antes do saque.
+- O print mostrou que os amigos estavam na v0.2.2: o link compartilhado estava preso numa versão antiga.
+
+**Mudanças**
+- Sacador anda livremente atrás da linha de saque (|x| ≥ L + 2,05 m).
+- Tarja do treino e "Pular treino" somem ao pausar ou ao girar o celular; os overlays ficam acima da tarja.
+- Telemetria automática: envio por POST (texto) para o Apps Script da planilha "Futmesa — Telemetria" (uma linha por partida, atualizada quando chega feedback); abandono enviado por sendBeacon. No artifact (com CSP), o WhatsApp continua de reserva.
+- Repositório pronto para o GitHub Pages (sem a pasta data/).
+
+**Judge**: bots médio × médio 53% esq., 4,8 passadas/ponto, 0 erros.
+
 ## v0.2.4 — 2026-12-11
 **Correção de atribuição:** a partida v0.2.2 (15×11, aparelho p3bz) foi de um **amigo**, não do Bernardo, apesar do apelido "Miguel" no resumo. Provável causa: o campo mostrava "ex.: Miguel" e aceitava autopreenchimento.
 - Histórico real do Bernardo contra o médio: 2×14 (retrato, abandonou) → 15×9.

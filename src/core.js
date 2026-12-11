@@ -306,11 +306,13 @@ const FutmesaCore = (() => {
   }
 
   function updatePlayer(g, p, inp, dt) {
-    const locked = g.phase === 'serve' && p.side === g.server;
-    p.vx = locked ? 0 : clamp(inp.move || 0, -1, 1) * C.P_SPEED * (inp.speed || 1);
-    if (inp.jump && p.y <= 0 && !locked) p.vy = C.P_JUMP;
+    const serving = g.phase === 'serve' && p.side === g.server;
+    p.vx = clamp(inp.move || 0, -1, 1) * C.P_SPEED * (inp.speed || 1);
+    if (inp.jump && p.y <= 0 && !serving) p.vy = C.P_JUMP;
     p.x += p.vx * dt;
-    const lo = p.side * C.P_MIN_X, hi = p.side * C.P_MAX_X;
+    // no saque o sacador anda livremente, mas atrás da linha de saque (2 m do fundo)
+    const minX = serving ? C.L + C.SERVE_LINE + 0.05 : C.P_MIN_X;
+    const lo = p.side * minX, hi = p.side * C.P_MAX_X;
     p.x = clamp(p.x, Math.min(lo, hi), Math.max(lo, hi));
     p.vy -= C.G * dt; p.y += p.vy * dt;
     if (p.y < 0) { p.y = 0; p.vy = 0; }
