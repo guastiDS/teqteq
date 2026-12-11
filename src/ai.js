@@ -43,8 +43,10 @@ const FutmesaAI = (() => {
   // Assistência: devolve só o movimento horizontal.
   function assistMove(g, side, prefs = ['peito', 'coxa', 'cabeca', 'pe']) {
     const p = g.players[side];
+    if (g.phase === 'serve' || g.phase === 'dead' || g.phase === 'idle') return 0; // não puxa o jogador fora do lance
     const plan = planContact(g, side, g.r.owner === side ? g.r.lastPart : null, prefs);
-    const tx = plan ? plan.x : homeX(g, side);
+    if (!plan) return 0; // sem bola para buscar: fica onde o jogador deixou
+    const tx = plan.x;
     const d = tx - p.x;
     return Math.abs(d) < 0.04 ? 0 : Math.max(-1, Math.min(1, d * 4));
   }

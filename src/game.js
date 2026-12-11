@@ -17,7 +17,7 @@ addEventListener('resize', resize); resize();
 const X = (x) => OX + x * S, Y = (y) => FY - y * S;
 
 // ---------- estado ----------
-const VERSION = '0.2.6';
+const VERSION = '0.2.7';
 // Endpoint do Apps Script (planilha 'Futmesa — Telemetria'). Vazio = só WhatsApp.
 const TELEMETRY_URL = 'https://script.google.com/macros/s/AKfycbwEN2hNQIU2XuPmGCzB_abG3Uz8NGP7wCygPRqv4UTpv1XK7dgAC5Vhbd7qH5Uicw_5/exec';
 const settings = { lv: 'medio', ru: 'oficial', assist: true, help: true, nick: '' };
@@ -113,6 +113,15 @@ function humanInput() {
   return inp;
 }
 
+// ---------- desktop x celular ----------
+const isDesk = () => matchMedia('(pointer:fine)').matches && !matchMedia('(pointer:coarse)').matches;
+function applyDevice() {
+  document.body.classList.toggle('desk', isDesk());
+  document.querySelectorAll('.mv span').forEach((el) => { el.textContent = isDesk() ? el.dataset.k : el.dataset.t; });
+}
+applyDevice();
+addEventListener('keydown', () => { if (!document.body.classList.contains('desk') && !matchMedia('(pointer:coarse)').matches) applyDevice(); });
+
 // ---------- menus ----------
 function pick(attr, key, conv) {
   document.querySelectorAll(`[data-${attr}]`).forEach((b) => b.addEventListener('click', () => {
@@ -142,7 +151,7 @@ function newGame() {
   $('start').hidden = true; $('end').hidden = true; $('coach').hidden = true; $('skipBtn').hidden = true; $('hud').hidden = false;
   paused = false; running = true;
   newTelemetry('match'); checkRotate(); save();
-  toast('Seu saque', 'Toque em Ataque para sacar');
+  toast('Seu saque', isDesk() ? 'Aperte K (ou J) para sacar' : 'Toque em Ataque para sacar');
 }
 $('goBtn').addEventListener('click', newGame);
 $('trainBtn').addEventListener('click', startTraining);
@@ -460,6 +469,34 @@ function drawBall() {
   for (let i = 0; i < 5; i++) { const a = rot + i * 1.2566; ctx.beginPath(); ctx.arc(x + Math.cos(a) * r * 0.58, y + Math.sin(a) * r * 0.58, r * 0.2, 0, Math.PI * 2); ctx.fill(); }
   ctx.beginPath(); ctx.arc(x, y, r * 0.24, 0, Math.PI * 2); ctx.fill();
 }
+const hintSeen = store.get('futmesa-hints', {});
+let hintNow = null, hintHold = 0;
+function moveHint(dt) {
+  hintHold -= dt;
+  if (!g || mode !== 'match' || g.phase === 'dead') { hintNow = null; return; }
+  const p = g.players[ME], b = g.ball, r = g.r;
+  const mine = (g.phase === 'possession' && r.owner === ME) || (g.phase === 'receive' && r.toPlay === ME);
+  if (!mine || b.x > 0) { if (hintHold <= 0) hintNow = null; return; }
+  const z = F.contactZone(p, b), h = b.y - p.y, desk = isDesk();
+  let k = null;
+  if ((hintSeen.bicicleta || 0) < 3 && h > 1.5 && b.vy < 0 && p.y <= 0.01) k = 'bicicleta';
+  else if ((hintSeen.chute || 0) < 3 && z === 'pe') k = 'chute';
+  else if ((hintSeen.peixinho || 0) < 3 && z === 'peito' && Math.abs(p.vx) < 0.5) k = 'peixinho';
+  if (k && (!hintNow || hintNow.k !== k)) {
+    const txt = { bicicleta: desk ? 'Espaço + K = BICICLETA' : 'Pulo + Ataque = BICICLETA', chute: desk ? 'K agora = CHUTE FORTE' : 'Ataque agora = CHUTE FORTE', peixinho: desk ? 'Corra (→) + K = PEIXINHO' : 'Corra (▶) + Ataque = PEIXINHO' }[k];
+    hintNow = { k, txt }; hintHold = 1.2;
+    hintSeen[k] = (hintSeen[k] || 0) + 1; store.set('futmesa-hints', hintSeen);
+  }
+}
+function drawMoveHint() {
+  if (!hintNow || hintHold <= 0 || !g) return;
+  const p = g.players[ME];
+  ctx.save(); ctx.textAlign = 'center'; ctx.font = `700 ${Math.max(13, S * 0.15)}px Outfit, system-ui, sans-serif`;
+  const w = ctx.measureText(hintNow.txt).width + 18, x = X(p.x), y = Y(2.78);
+  ctx.fillStyle = 'rgba(255,210,63,.92)'; ctx.beginPath(); ctx.roundRect(x - w / 2, y - 18, w, 26, 9); ctx.fill();
+  ctx.fillStyle = '#1a1300'; ctx.fillText(hintNow.txt, x, y);
+  ctx.restore();
+}
 function drawFix() {
   if (fixT <= 0 || !g) return;
   const p = g.players[ME];
@@ -502,7 +539,7 @@ function render() {
   drawAim();
   drawPlayer(g.players[BOT], '#ff7a2e', '#7a2e0b');
   drawPlayer(g.players[ME], '#3d8bff', '#13306b');
-  drawBall(); drawHint(); drawTouches(); drawFix(); drawMoveFx(lastDt);
+  drawBall(); drawHint(); drawTouches(); drawFix(); drawMoveFx(lastDt); drawMoveHint();
 }
 let idleT = 0;
 function drawIdle() {
@@ -525,7 +562,7 @@ function frame(now) {
     F.step(g, dt, inputs);
     const batch = g.events.splice(0);
     handleEvents(batch);
-    if (mode === 'training') trainingTick(dt * g.cfg.timeScale, batch); else updateHud();
+    if (mode === 'training') trainingTick(dt * g.cfg.timeScale, batch); else { updateHud(); moveHint(dt); }
   } else { pressJ = pressC = pressA = false; }
   if (fixT > 0) fixT -= dt;
   if (toastT > 0) { toastT -= dt; if (toastT <= 0) $('toast').classList.remove('on'); }

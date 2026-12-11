@@ -3,6 +3,21 @@
 Métricas do judge: `node src/sim.js 300 <esq> <dir>` (5 seeds × 60 pontos).
 "humano:σ" = humano sintético (posicionamento assistido + erro de timing ~N(0,σ) em segundos).
 
+## v0.2.7 — 2026-12-11
+**Feedback do Bernardo**
+- "Na hora do saque o boneco fica mexendo as pernas": o posicionamento automático empurrava o sacador contra a linha de saque, e a animação de corrida rodava parada.
+- "Quando o jogo começa ele sempre é puxado pra mesa": o automático levava o jogador para a posição padrão mesmo sem bola em jogo.
+- Pediu um jeito de ensinar os comandos dos golpes.
+
+**Mudanças**
+- O automático só move o jogador quando há bola para buscar. Sem lance, ele fica onde a pessoa deixou (nunca no saque, nem entre pontos).
+- Quando o jogador encosta num limite, a velocidade zera e o boneco para de "andar no lugar".
+- Cartão de golpes na tela inicial (Bicicleta, Peixinho, Chute forte), com comandos de toque ou de teclado conforme o aparelho.
+- No computador: os botões redondos somem e aparece uma legenda fixa com as teclas; o aviso de saque fala em "K".
+- Dicas contextuais durante a partida ("Espaço + K = BICICLETA" quando a bola vem alta etc.), até 3 vezes por golpe, lembradas no aparelho.
+
+**Judge**: bots médio × médio 53% esq., 4,8 passadas por ponto, 0 erros. Humano sintético × fácil/médio/difícil: 90,8/82,3/70,0% (o automático não puxa mais entre lances).
+
 ## v0.2.6 — 2026-12-11
 **Motivado por:** feedback da enteada do Bernardo (11 anos): "o joguinho é bem legal, mas deveria ter mais movimentos"; ela não terminou nenhum set, e a partida dela não chegou à planilha (furo na telemetria de abandono).
 

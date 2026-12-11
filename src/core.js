@@ -327,7 +327,9 @@ const FutmesaCore = (() => {
     // no saque o sacador anda livremente, mas atrás da linha de saque (2 m do fundo)
     const minX = serving ? C.L + C.SERVE_LINE + 0.05 : C.P_MIN_X;
     const lo = p.side * minX, hi = p.side * C.P_MAX_X;
+    const px0 = p.x;
     p.x = clamp(p.x, Math.min(lo, hi), Math.max(lo, hi));
+    if (p.x !== px0) p.vx = 0; // encostou no limite: para de "andar no lugar"
     p.vy -= C.G * dt; p.y += p.vy * dt;
     if (p.y < 0) { p.y = 0; p.vy = 0; }
     if (p.swing) { p.swing.t -= dt; if (p.swing.t <= 0) {

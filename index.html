@@ -43,6 +43,7 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:16px/1
 .b.down{transform:scale(.92);background:rgba(255,255,255,.3)}
 .b span{display:block;font-size:11px;font-weight:500;opacity:.8;margin-top:-14px}
 </style>
+<div class="keys" id="keys"><div><kbd>←</kbd><kbd>→</kbd> andar e mirar · <kbd>Espaço</kbd> pular</div><div><kbd>J</kbd> toque · <kbd>K</kbd> ataque · <kbd>Esc</kbd> pausa</div><div style="opacity:.8">Bicicleta: <kbd>Espaço</kbd>+<kbd>K</kbd> · Peixinho: <kbd>→</kbd>+<kbd>K</kbd></div></div>
 <div class="pad l"><button class="b" id="bL">◀</button><button class="b" id="bR">▶</button></div>
 <div class="pad r"><button class="b" id="bJ">Pulo</button><button class="b big ctl" id="bC">Toque</button><button class="b big atk" id="bA">Ataque</button></div>
 
@@ -70,7 +71,7 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:16px/1
 <div class="ov" id="start">
   <div class="card startc">
     <div class="ca">
-      <h1>Fut<b>mesa</b> <small class="ver">v0.2.6 alpha</small></h1>
+      <h1>Fut<b>mesa</b> <small class="ver">v0.2.7 alpha</small></h1>
       <p>Devolva a bola sobre a mesa curva com pé, coxa, peito e cabeça, sem as mãos.</p>
       <div class="row"><label>Adversário</label><button class="opt" data-lv="facil">Fácil</button><button class="opt sel" data-lv="medio">Médio</button><button class="opt" data-lv="dificil">Difícil</button></div>
       <div class="row"><label>Regras</label><button class="opt sel" data-ru="oficial">Oficial · 15</button><button class="opt" data-ru="lazer">Lazer · 11</button><button class="opt" data-ru="rapido">Rápido · 7</button></div>
@@ -80,6 +81,11 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:16px/1
     <div class="cb">
       <div class="row"><label for="nick">Seu apelido (opcional)</label><input id="nick" maxlength="24" autocomplete="off" placeholder="como seus amigos te chamam"></div>
       <div class="two"><button class="go alt" id="trainBtn">Treino rápido</button><button class="go" id="goBtn">Jogar</button></div>
+      <div class="moves" id="movesCard">
+        <div class="mv"><b>Bicicleta</b><span data-k="Espaço, depois K" data-t="Pulo, depois Ataque">Pulo, depois Ataque</span><small>bola alta</small></div>
+        <div class="mv"><b>Peixinho</b><span data-k="Segure → + K" data-t="Segure ▶ + Ataque">Segure ▶ + Ataque</span><small>bola no peito</small></div>
+        <div class="mv"><b>Chute forte</b><span data-k="K" data-t="Ataque">Ataque</span><small>bola baixa</small></div>
+      </div>
       <p class="first" id="firstTip">Primeira vez? Faça o treino: leva cerca de 1 minuto.</p>
       <details class="how"><summary>Como jogar e regras</summary>
       <ul class="rules">
@@ -100,6 +106,12 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:16px/1
 .two{display:grid;grid-template-columns:1fr 1fr;gap:10px}.go.alt{background:transparent;color:var(--ink);border:2px solid var(--acc)}
 .three{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:12px}.go.wa{display:grid;place-items:center;text-decoration:none;background:transparent;color:var(--ink);border:2px solid #25d366;font-size:16px}.go.wa.prime{background:#25d366;color:#062b14}#sumBox[hidden]{display:none}
 @media (max-width:560px){.three{grid-template-columns:1fr}}
+.moves{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:10px 0 2px}
+.mv{border:1px solid rgba(255,210,63,.45);border-radius:12px;padding:6px 8px;background:rgba(255,210,63,.07);line-height:1.25}
+.mv b{display:block;color:var(--acc);font-size:14px}.mv span{display:block;font-size:13px}.mv small{opacity:.65;font-size:12px}
+.keys{position:fixed;left:max(12px,env(safe-area-inset-left));bottom:max(12px,env(safe-area-inset-bottom));background:var(--glass);border-radius:12px;padding:8px 12px;font-size:13px;line-height:1.5;display:none;pointer-events:none}
+.keys kbd{display:inline-block;min-width:22px;padding:0 5px;border:1px solid rgba(255,255,255,.35);border-radius:5px;text-align:center;font:600 12px var(--f);margin-right:3px}
+body.desk .pad{display:none}body.desk .keys{display:block}
 .first{font-size:13px;color:var(--acc);margin:8px 0 0}.priv{font-size:12px;opacity:.6;margin:10px 0 0}
 input,textarea{width:100%;min-height:44px;border-radius:12px;border:1px solid rgba(255,255,255,.25);background:rgba(255,255,255,.06);color:var(--ink);font:16px var(--f);padding:8px 12px}
 textarea{min-height:56px;height:56px;resize:vertical}@media (max-height:520px){textarea{min-height:42px;height:42px}}
@@ -457,7 +469,9 @@ const FutmesaCore = (() => {
     // no saque o sacador anda livremente, mas atrás da linha de saque (2 m do fundo)
     const minX = serving ? C.L + C.SERVE_LINE + 0.05 : C.P_MIN_X;
     const lo = p.side * minX, hi = p.side * C.P_MAX_X;
+    const px0 = p.x;
     p.x = clamp(p.x, Math.min(lo, hi), Math.max(lo, hi));
+    if (p.x !== px0) p.vx = 0; // encostou no limite: para de "andar no lugar"
     p.vy -= C.G * dt; p.y += p.vy * dt;
     if (p.y < 0) { p.y = 0; p.vy = 0; }
     if (p.swing) { p.swing.t -= dt; if (p.swing.t <= 0) {
@@ -615,8 +629,10 @@ const FutmesaAI = (() => {
   // Assistência: devolve só o movimento horizontal.
   function assistMove(g, side, prefs = ['peito', 'coxa', 'cabeca', 'pe']) {
     const p = g.players[side];
+    if (g.phase === 'serve' || g.phase === 'dead' || g.phase === 'idle') return 0; // não puxa o jogador fora do lance
     const plan = planContact(g, side, g.r.owner === side ? g.r.lastPart : null, prefs);
-    const tx = plan ? plan.x : homeX(g, side);
+    if (!plan) return 0; // sem bola para buscar: fica onde o jogador deixou
+    const tx = plan.x;
     const d = tx - p.x;
     return Math.abs(d) < 0.04 ? 0 : Math.max(-1, Math.min(1, d * 4));
   }
@@ -721,7 +737,7 @@ addEventListener('resize', resize); resize();
 const X = (x) => OX + x * S, Y = (y) => FY - y * S;
 
 // ---------- estado ----------
-const VERSION = '0.2.6';
+const VERSION = '0.2.7';
 // Endpoint do Apps Script (planilha 'Futmesa — Telemetria'). Vazio = só WhatsApp.
 const TELEMETRY_URL = 'https://script.google.com/macros/s/AKfycbwEN2hNQIU2XuPmGCzB_abG3Uz8NGP7wCygPRqv4UTpv1XK7dgAC5Vhbd7qH5Uicw_5/exec';
 const settings = { lv: 'medio', ru: 'oficial', assist: true, help: true, nick: '' };
@@ -817,6 +833,15 @@ function humanInput() {
   return inp;
 }
 
+// ---------- desktop x celular ----------
+const isDesk = () => matchMedia('(pointer:fine)').matches && !matchMedia('(pointer:coarse)').matches;
+function applyDevice() {
+  document.body.classList.toggle('desk', isDesk());
+  document.querySelectorAll('.mv span').forEach((el) => { el.textContent = isDesk() ? el.dataset.k : el.dataset.t; });
+}
+applyDevice();
+addEventListener('keydown', () => { if (!document.body.classList.contains('desk') && !matchMedia('(pointer:coarse)').matches) applyDevice(); });
+
 // ---------- menus ----------
 function pick(attr, key, conv) {
   document.querySelectorAll(`[data-${attr}]`).forEach((b) => b.addEventListener('click', () => {
@@ -846,7 +871,7 @@ function newGame() {
   $('start').hidden = true; $('end').hidden = true; $('coach').hidden = true; $('skipBtn').hidden = true; $('hud').hidden = false;
   paused = false; running = true;
   newTelemetry('match'); checkRotate(); save();
-  toast('Seu saque', 'Toque em Ataque para sacar');
+  toast('Seu saque', isDesk() ? 'Aperte K (ou J) para sacar' : 'Toque em Ataque para sacar');
 }
 $('goBtn').addEventListener('click', newGame);
 $('trainBtn').addEventListener('click', startTraining);
@@ -1164,6 +1189,34 @@ function drawBall() {
   for (let i = 0; i < 5; i++) { const a = rot + i * 1.2566; ctx.beginPath(); ctx.arc(x + Math.cos(a) * r * 0.58, y + Math.sin(a) * r * 0.58, r * 0.2, 0, Math.PI * 2); ctx.fill(); }
   ctx.beginPath(); ctx.arc(x, y, r * 0.24, 0, Math.PI * 2); ctx.fill();
 }
+const hintSeen = store.get('futmesa-hints', {});
+let hintNow = null, hintHold = 0;
+function moveHint(dt) {
+  hintHold -= dt;
+  if (!g || mode !== 'match' || g.phase === 'dead') { hintNow = null; return; }
+  const p = g.players[ME], b = g.ball, r = g.r;
+  const mine = (g.phase === 'possession' && r.owner === ME) || (g.phase === 'receive' && r.toPlay === ME);
+  if (!mine || b.x > 0) { if (hintHold <= 0) hintNow = null; return; }
+  const z = F.contactZone(p, b), h = b.y - p.y, desk = isDesk();
+  let k = null;
+  if ((hintSeen.bicicleta || 0) < 3 && h > 1.5 && b.vy < 0 && p.y <= 0.01) k = 'bicicleta';
+  else if ((hintSeen.chute || 0) < 3 && z === 'pe') k = 'chute';
+  else if ((hintSeen.peixinho || 0) < 3 && z === 'peito' && Math.abs(p.vx) < 0.5) k = 'peixinho';
+  if (k && (!hintNow || hintNow.k !== k)) {
+    const txt = { bicicleta: desk ? 'Espaço + K = BICICLETA' : 'Pulo + Ataque = BICICLETA', chute: desk ? 'K agora = CHUTE FORTE' : 'Ataque agora = CHUTE FORTE', peixinho: desk ? 'Corra (→) + K = PEIXINHO' : 'Corra (▶) + Ataque = PEIXINHO' }[k];
+    hintNow = { k, txt }; hintHold = 1.2;
+    hintSeen[k] = (hintSeen[k] || 0) + 1; store.set('futmesa-hints', hintSeen);
+  }
+}
+function drawMoveHint() {
+  if (!hintNow || hintHold <= 0 || !g) return;
+  const p = g.players[ME];
+  ctx.save(); ctx.textAlign = 'center'; ctx.font = `700 ${Math.max(13, S * 0.15)}px Outfit, system-ui, sans-serif`;
+  const w = ctx.measureText(hintNow.txt).width + 18, x = X(p.x), y = Y(2.78);
+  ctx.fillStyle = 'rgba(255,210,63,.92)'; ctx.beginPath(); ctx.roundRect(x - w / 2, y - 18, w, 26, 9); ctx.fill();
+  ctx.fillStyle = '#1a1300'; ctx.fillText(hintNow.txt, x, y);
+  ctx.restore();
+}
 function drawFix() {
   if (fixT <= 0 || !g) return;
   const p = g.players[ME];
@@ -1206,7 +1259,7 @@ function render() {
   drawAim();
   drawPlayer(g.players[BOT], '#ff7a2e', '#7a2e0b');
   drawPlayer(g.players[ME], '#3d8bff', '#13306b');
-  drawBall(); drawHint(); drawTouches(); drawFix(); drawMoveFx(lastDt);
+  drawBall(); drawHint(); drawTouches(); drawFix(); drawMoveFx(lastDt); drawMoveHint();
 }
 let idleT = 0;
 function drawIdle() {
@@ -1229,7 +1282,7 @@ function frame(now) {
     F.step(g, dt, inputs);
     const batch = g.events.splice(0);
     handleEvents(batch);
-    if (mode === 'training') trainingTick(dt * g.cfg.timeScale, batch); else updateHud();
+    if (mode === 'training') trainingTick(dt * g.cfg.timeScale, batch); else { updateHud(); moveHint(dt); }
   } else { pressJ = pressC = pressA = false; }
   if (fixT > 0) fixT -= dt;
   if (toastT > 0) { toastT -= dt; if (toastT <= 0) $('toast').classList.remove('on'); }
