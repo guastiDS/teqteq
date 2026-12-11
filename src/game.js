@@ -17,9 +17,11 @@ addEventListener('resize', resize); resize();
 const X = (x) => OX + x * S, Y = (y) => FY - y * S;
 
 // ---------- estado ----------
-const VERSION = '0.3.3';
+const VERSION = '0.3.4';
+const DEMO = /[?&]demo=1/.test(location.search); let demoBot = null;
+if (/[?&]clean=1/.test(location.search)) document.documentElement.classList.add('clean'); // captura de capa: sem HUD
 // Origem do link (?src=bola etc.) para separar grupos de jogadores na telemetria
-const SRC = ((() => { try { return new URLSearchParams(location.search).get('src') || ''; } catch (e) { return ''; } })()).replace(/[^\w-]/g, '').slice(0, 24);
+const SRC = ((() => { try { return new URLSearchParams(location.search).get('src') || (/itch\.(io|zone)$/.test(location.hostname) ? 'itch' : ''); } catch (e) { return ''; } })()).replace(/[^\w-]/g, '').slice(0, 24);
 // Endpoint do Apps Script (planilha 'Futmesa — Telemetria'). Vazio = só WhatsApp.
 const TELEMETRY_URL = 'https://script.google.com/macros/s/AKfycbwEN2hNQIU2XuPmGCzB_abG3Uz8NGP7wCygPRqv4UTpv1XK7dgAC5Vhbd7qH5Uicw_5/exec';
 const settings = { lv: 'medio', ru: 'rapido', pos: 'assist', help: true, nick: '' };
@@ -98,6 +100,7 @@ function sendAuto(doc, beacon) {
   } catch (e) { return Promise.resolve(false); }
 }
 function save(beacon) {
+  if (DEMO) return Promise.resolve(false);
   if (!T) return;
   const doc = JSON.parse(JSON.stringify(T));
   delete doc._saved;
@@ -203,7 +206,8 @@ function newGame() {
   boot(); mode = 'match';
   const RU = { oficial: [15, 'winner'], lazer: [11, 'alt2'], rapido: [7, 'alt2'] }[settings.ru] || [15, 'winner'];
   g = F.createGame({ points: RU[0], serveRule: RU[1], setsToWin: 1, timeScale: SPEED[settings.lv], seed: (Math.random() * 1e9) | 0, firstServer: ME });
-  bot = AI.createBot(BOT, settings.lv, (Math.random() * 1e9) | 0);
+  if (DEMO) AI.LEVELS.demo = Object.assign({}, AI.LEVELS.dificil, { miss: 0.02, mix: { power: 0.7, normal: 0.3 } });
+  bot = AI.createBot(BOT, DEMO ? 'demo' : settings.lv, (Math.random() * 1e9) | 0);
   $('start').hidden = true; $('end').hidden = true; $('coach').hidden = true; $('skipBtn').hidden = true; $('hud').hidden = false; $('resumeBtn').hidden = true;
   paused = false; running = true;
   newTelemetry('match'); resetFeed(); $('feed').hidden = false; checkRotate(); save();
@@ -314,6 +318,7 @@ function handleEvents(batch) {
     if (e.type === 'touch' && e.move) { g.players[e.side].lastMoveBike = e.move === 'bicicleta'; } 
     if (e.type === 'touch' && e.side === ME && mode === 'match') poss.push({ zone: e.zone, move: e.move });
     if (e.type === 'touch' && e.side === ME && e.move && mode === 'match') { const qq = e.q == null ? 0.5 : e.q; feed(MOVE_LABEL[e.move] + (qq >= 0.7 ? ' perfeita' : qq < 0.4 ? ' torta' : ''), qq >= 0.7 ? 10 : qq >= 0.4 ? 5 : 2, qq >= 0.7 ? 'good' : qq < 0.4 ? 'bad' : ''); }
+    if (e.type === 'touch' && e.move && DEMO) window.__moves = (window.__moves || []).concat([[+g.t.toFixed(2), e.side, e.move]]);
     if (e.type === 'touch' && e.move) { const qq = e.q == null ? 0.5 : e.q; moveFx = { side: e.side, name: MOVE_NAME[e.move], sub: qq >= 0.7 ? 'PERFEITO' : qq < 0.4 ? 'TORTO' : '', good: qq >= 0.7, bad: qq < 0.4, t: 0.7 }; beep(e.move === 'bicicleta' ? 880 : 740, 0.12, 0.1, 'square'); shake = 0.25; }
     if (e.type === 'touch' && e.kind === 'attack' && !e.move) { beep(e.side === ME ? 180 : 150, 0.09, 0.12, 'square'); if (e.side === ME) { trailT = 0.35; shake = Math.max(shake, 0.1); } }
     else if (e.type === 'touch') beep(e.side === ME ? 520 : 440, 0.05, 0.07, 'triangle');
@@ -584,6 +589,7 @@ const hintSeen = store.get('futmesa-hints', {});
 let hintNow = null, hintHold = 0;
 function moveHint(dt) {
   hintHold -= dt;
+  if (DEMO) { hintNow = null; return; }
   if (!g || mode !== 'match' || g.phase === 'dead') { hintNow = null; return; }
   const p = g.players[ME], b = g.ball, r = g.r;
   const mine = (g.phase === 'possession' && r.owner === ME) || (g.phase === 'receive' && r.toPlay === ME);
@@ -623,6 +629,7 @@ function drawTrail(dt) {
   ctx.beginPath(); ctx.moveTo(X(b.x), Y(b.y)); ctx.lineTo(X(b.x - b.vx * 0.06), Y(b.y - b.vy * 0.06)); ctx.stroke(); ctx.restore();
 }
 function drawMoveFx(dt) {
+  if (document.documentElement.classList.contains('clean')) return;
   if (!moveFx || !g) return;
   moveFx.t -= dt; if (moveFx.t <= 0) { moveFx = null; return; }
   const p = g.players[moveFx.side], a = Math.min(1, moveFx.t * 2.5);
@@ -680,7 +687,8 @@ let last = performance.now(), lastDt = 0.016;
 function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
   if (g && running && !paused) {
-    const inputs = { [ME]: humanInput(), [BOT]: bot(g, dt * g.cfg.timeScale) };
+    if (DEMO && !demoBot) demoBot = AI.createBot(ME, 'demo', 11);
+    const inputs = { [ME]: DEMO ? demoBot(g, dt * g.cfg.timeScale) : humanInput(), [BOT]: bot(g, dt * g.cfg.timeScale) };
     F.step(g, dt, inputs);
     const batch = g.events.splice(0);
     handleEvents(batch);

@@ -3,6 +3,13 @@
 Métricas do judge: `node src/sim.js 300 <esq> <dir>` (5 seeds × 60 pontos).
 "humano:σ" = humano sintético (posicionamento assistido + erro de timing ~N(0,σ) em segundos).
 
+## v0.3.4 — 2026-12-11 (preparação para o itch.io)
+- Nome: **Futmesa: Rei da Mesa** (título da aba e subtítulo na tela inicial). "Teqball" fica só na descrição ("inspirado no teqball"), por ser marca da FITEQ.
+- Telemetria marca `src=itch` sozinha quando o jogo roda dentro do itch.io (domínios itch.io / itch.zone).
+- Modo de gravação `?demo=1` (os dois lados são bots com muitos golpes especiais, sem telemetria) e `?clean=1` (esconde placar, botões e textos) — usados para gerar o GIF e a capa.
+- Pacote do itch em `itch/`: `futmesa_itch.zip` (index.html único), capa 630×500, GIF de 7,7 s com rali e peixinho, texto da página.
+- Jogo em si sem mudanças de regra/física (simulação de sanidade sem erros).
+
 ## v0.3.3 — 2026-12-11
 **Ideia do Bernardo (a partir do feedback do Leo sobre os textos que somem rápido):** lista de lances no canto esquerdo, como no modo treino de jogos de luta / Final Fantasy, já valendo experiência (XP).
 
