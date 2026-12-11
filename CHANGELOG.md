@@ -3,6 +3,22 @@
 Métricas do judge: `node src/sim.js 300 <esq> <dir>` (5 seeds × 60 pontos).
 "humano:σ" = humano sintético (posicionamento assistido + erro de timing ~N(0,σ) em segundos).
 
+## v0.3.2 — 2026-12-11 (hotfix)
+**Feedback do Leo (jogando a v0.3.1):**
+- "Dei pause e sumiu meu jogo, tive que começar do zero": **bug**. O menu de pausa só tinha "Novo jogo".
+- "No treino a explicação fica na frente da mesa; dá pra treinar mais ou menos, mas atrapalha demais" (print: a tela útil do celular com a barra do navegador tinha ~360 px de altura).
+- "As dicas que aparecem quando a bola passa pelo corpo não dá tempo de ler, e as vermelhas dão a sensação de que estamos fazendo algo errado."
+- "No fácil é fácil mesmo; no difícil eu estava perdendo." (fácil mais forte já entrou na v0.3.1)
+
+**Mudanças**
+- Pausa: botão **"Continuar partida"** (o placar e a partida se mantêm); "Novo jogo" continua disponível.
+- Treino em dois tempos: a explicação completa aparece por cerca de 2,6 s com a bola parada, depois vira uma **etiqueta curta** de uma linha no topo ("1/4 · Quicou? TOQUE · 0/2"). A tarja some durante a pausa.
+- Anel na bola sem texto: verde = toque válido; **amarelo** = a ajuda vai trocar o membro; vermelho com "repetido" só aparece quando a ajuda está desligada (falta de verdade).
+- Texto da etapa 3 do treino reescrito ("pé, coxa, peito ou cabeça: troque a cada toque").
+
+**Testes:** pausa → continuar mantém o placar (3×2); treino mostra a explicação e depois a etiqueta; tarja some na pausa e volta ao continuar; 0 erros de script.
+**Aprendizado de processo:** uma substituição via sed deixou um comentário engolir código; passei a checar a sintaxe do game.js depois de toda edição.
+
 ## v0.3.1 — 2026-12-11
 **Telemetria da v0.3** (primeiro lote real via link do GitHub, 20 registros, 12 aparelhos; `src=bola` e `src=amigos`):
 

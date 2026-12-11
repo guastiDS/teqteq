@@ -81,6 +81,7 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:16px/1
     </div>
     <div class="cb">
       <div class="row"><label for="nick">Seu apelido (opcional)</label><input id="nick" maxlength="24" autocomplete="off" placeholder="como seus amigos te chamam"></div>
+      <button class="go" id="resumeBtn" hidden>Continuar partida</button>
       <div class="two"><button class="go alt" id="trainBtn">Treino rápido</button><button class="go" id="goBtn">Jogar</button></div>
       <div class="moves" id="movesCard">
         <div class="mv"><b>Bicicleta</b><span data-k="Espaço, depois K" data-t="Pulo, depois Ataque">Pulo, depois Ataque</span><small>bola alta</small></div>
@@ -92,7 +93,7 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:16px/1
       <ul class="rules">
         <li><b>Toque</b> levanta a bola para você; <b>Ataque</b> manda para o outro lado.</li>
         <li>A bola quica 1 vez no seu campo antes do 1º toque. De 1 a 3 toques por lado; na recepção do saque, mínimo 2.</li>
-        <li>Nunca o mesmo membro duas vezes seguidas: anel verde = toque válido, vermelho = proibido.</li>
+        <li>Nunca o mesmo membro duas vezes seguidas. Anel na bola: verde = toque válido; amarelo = a ajuda vai trocar o membro; vermelho = falta (ajuda desligada).</li>
         <li>◀ ▶ andam. Assistido: você corre até a bola e o jogo faz o ajuste fino. Automático: o jogo leva você até a bola (bom para crianças). Segurar ◀ ou ▶ na hora do Ataque mira fundo ou curta. Teclado: setas, Espaço pula, J toque, K ataque.</li>
         <li>Com a ajuda ligada, um toque que seria falta vira o toque válido mais próximo (ex.: peito no lugar de cabeça) e o aviso aparece acima do atleta.</li>
         <li>Golpes: <b>pule + Ataque</b> com a bola alta = bicicleta; <b>corra + Ataque</b> com a bola no peito = peixinho; <b>Ataque</b> com a bola baixa = chute forte. Mais rápidos, porém menos precisos.</li>
@@ -118,7 +119,9 @@ body.desk .pad{display:none}body.desk .keys{display:block}
 input,textarea{width:100%;min-height:44px;border-radius:12px;border:1px solid rgba(255,255,255,.25);background:rgba(255,255,255,.06);color:var(--ink);font:16px var(--f);padding:8px 12px}
 textarea{min-height:56px;height:56px;resize:vertical}@media (max-height:520px){textarea{min-height:42px;height:42px}}
 .coach{z-index:10;pointer-events:none;position:fixed;top:max(6px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);background:rgba(255,210,63,.9);color:#1a1300;border-radius:12px;padding:5px 12px;text-align:center;font-weight:800;font-size:15px;max-width:min(560px,70vw);line-height:1.25}
-@media (max-height:430px){.coach{font-size:13px;padding:4px 10px}.coach small{display:none}}
+@media (max-height:430px){.coach{font-size:13px;padding:4px 10px}}
+.coach.mini{font-size:13px;padding:3px 10px;border-radius:999px;background:rgba(255,210,63,.82)}
+#resumeBtn{margin-bottom:10px}#resumeBtn[hidden]{display:none}
 .coach small{display:block;font-weight:500;font-size:13px}.coach[hidden]{display:none}
 .skip{position:fixed;top:max(8px,env(safe-area-inset-top));left:max(10px,env(safe-area-inset-left));min-height:44px;padding:0 14px;border-radius:12px;border:0;background:var(--glass);color:var(--ink);font:700 14px var(--f)}.skip[hidden]{display:none}
 .fb h2{font-size:15px;margin:12px 0 4px;font-weight:700;opacity:.9}

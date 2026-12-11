@@ -17,7 +17,7 @@ addEventListener('resize', resize); resize();
 const X = (x) => OX + x * S, Y = (y) => FY - y * S;
 
 // ---------- estado ----------
-const VERSION = '0.3.1';
+const VERSION = '0.3.2';
 // Origem do link (?src=bola etc.) para separar grupos de jogadores na telemetria
 const SRC = ((() => { try { return new URLSearchParams(location.search).get('src') || ''; } catch (e) { return ''; } })()).replace(/[^\w-]/g, '').slice(0, 24);
 // Endpoint do Apps Script (planilha 'Futmesa — Telemetria'). Vazio = só WhatsApp.
@@ -165,7 +165,7 @@ function newGame() {
   const RU = { oficial: [15, 'winner'], lazer: [11, 'alt2'], rapido: [7, 'alt2'] }[settings.ru] || [15, 'winner'];
   g = F.createGame({ points: RU[0], serveRule: RU[1], setsToWin: 1, timeScale: SPEED[settings.lv], seed: (Math.random() * 1e9) | 0, firstServer: ME });
   bot = AI.createBot(BOT, settings.lv, (Math.random() * 1e9) | 0);
-  $('start').hidden = true; $('end').hidden = true; $('coach').hidden = true; $('skipBtn').hidden = true; $('hud').hidden = false;
+  $('start').hidden = true; $('end').hidden = true; $('coach').hidden = true; $('skipBtn').hidden = true; $('hud').hidden = false; $('resumeBtn').hidden = true;
   paused = false; running = true;
   newTelemetry('match'); checkRotate(); save();
   toast('Seu saque', isDesk() ? 'Aperte K (ou J) para sacar' : 'Toque em Ataque para sacar');
@@ -184,10 +184,12 @@ function checkRotate() {
 addEventListener('resize', checkRotate); addEventListener('orientationchange', () => setTimeout(checkRotate, 200));
 function togglePause() {
   if (!running) return; paused = !paused; $('start').hidden = !paused;
-  if (paused) $('goBtn').textContent = 'Novo jogo';
+  $('resumeBtn').hidden = !paused;
+  if (paused) $('goBtn').textContent = mode === 'training' ? 'Jogar' : 'Novo jogo';
   const tr0 = mode === 'training';
   $('coach').hidden = paused || !tr0; $('skipBtn').hidden = paused || !tr0;
 }
+$('resumeBtn').addEventListener('click', () => { if (running && paused) togglePause(); });
 $('menuBtn').addEventListener('click', togglePause);
 document.addEventListener('visibilitychange', () => {
   if (document.hidden && running) {
@@ -209,10 +211,10 @@ function setCoach(t, sub) {
 
 // ---------- treino ----------
 const STEPS = [
-  { t: 'Espere quicar e aperte TOQUE', sub: 'A bola precisa quicar no seu lado antes do primeiro toque', need: 2 },
-  { t: 'Devolva: TOQUE e depois ATAQUE', sub: 'Faça a bola passar e quicar do outro lado', need: 2 },
-  { t: 'Combo: 3 toques, sem repetir membro', sub: 'Anel verde = toque válido · vermelho = mesmo membro', need: 1 },
-  { t: 'Mira: segure ◀ + Ataque = fundo · ▶ + Ataque = curta', sub: 'Acerte uma bola no fundo e uma curta', need: 2 },
+  { t: 'Espere quicar e aperte TOQUE', short: 'Quicou? TOQUE', sub: 'A bola precisa quicar no seu lado antes do primeiro toque', need: 2 },
+  { t: 'Devolva: TOQUE e depois ATAQUE', short: 'TOQUE → ATAQUE', sub: 'Faça a bola passar e quicar do outro lado', need: 2 },
+  { t: 'Combo: 3 toques, sem repetir membro', short: '3 toques diferentes', sub: 'Pé, coxa, peito ou cabeça: troque a cada toque', need: 1 },
+  { t: 'Mira: segure ◀ + Ataque = fundo · ▶ + Ataque = curta', short: '◀ fundo · ▶ curta', sub: 'Acerte uma bola no fundo e uma curta', need: 2 },
 ];
 let tr = null;
 function startTraining() {
@@ -220,30 +222,35 @@ function startTraining() {
   g = F.createGame({ points: 99, setsToWin: 99, timeScale: 0.7, seed: (Math.random() * 1e9) | 0, manual: true });
   g.players[BOT].x = 5.2;
   bot = () => ({ move: 0 });
-  $('start').hidden = true; $('end').hidden = true; $('hud').hidden = true; $('skipBtn').hidden = false;
+  $('start').hidden = true; $('end').hidden = true; $('hud').hidden = true; $('skipBtn').hidden = false; $('resumeBtn').hidden = true;
   paused = false; running = true;
   newTelemetry('training'); checkRotate();
-  tr = { i: 0, ok: 0, tries: 0, t0: 0, wait: 0.8, returned: false, myTouches: 0, deep: false, short: false };
-  showStep();
+  tr = { i: 0, ok: 0, tries: 0, t0: 0, wait: 0.8, returned: false, myTouches: 0, deep: false, short: false, intro: 0 };
+  showStep(true);
 }
-function showStep() { const st = STEPS[tr.i]; setCoach(`${tr.i + 1}/4 · ${st.t}`, `${st.sub} · ${tr.ok}/${st.need}`); }
+function showStep(intro) {
+  const st = STEPS[tr.i];
+  if (intro) { tr.intro = 1.8; /* ≈ 2,6 s reais: o treino roda a 0,7× */ $('coach').classList.remove('mini'); setCoach(`${tr.i + 1}/4 · ${st.t}`, st.sub); }
+  else if (!(tr.intro > 0)) { $('coach').classList.add('mini'); setCoach(`${tr.i + 1}/4 · ${st.short} · ${tr.ok}/${st.need}`); }
+}
 function stepDone() {
   T.train.steps.push({ i: tr.i, tries: tr.tries, secs: Math.round(g.t - tr.t0) });
   tr.i++; tr.ok = 0; tr.tries = 0; tr.t0 = g.t; tr.deep = tr.short = false;
   beep(880, 0.15, 0.08);
   if (tr.i >= STEPS.length) return endTraining(true);
-  showStep();
+  showStep(true);
 }
 function endTraining(done) {
   if (!T) return;
   T.train.done = done; T.status = done ? 'done' : 'skipped'; T.dur = Math.round(g.t); save();
   store.set('futmesa-trained', true); $('firstTip').hidden = true;
   running = false; $('coach').hidden = true; $('skipBtn').hidden = true; $('hud').hidden = false;
-  $('goBtn').textContent = 'Jogar'; $('start').hidden = false;
+  $('goBtn').textContent = 'Jogar'; $('resumeBtn').hidden = true; $('start').hidden = false;
   if (done) toast('Treino concluído!', 'Agora é contra o bot');
 }
 $('skipBtn').addEventListener('click', () => endTraining(false));
 function trainingTick(dt, batch) {
+  if (tr.intro > 0) { tr.intro -= dt; if (tr.intro <= 0) showStep(); if (g.phase === 'idle') return; }
   if (g.phase === 'idle') { tr.wait -= dt; if (tr.wait <= 0) { F.launch(g, ME, 0.3 + 0.5 * Math.random()); tr.tries++; tr.returned = false; tr.myTouches = 0; tr.wait = 0.7; } return; }
   const st = tr.i;
   const myFault = batch.find((e) => e.type === 'fault' && e.side === ME);
@@ -344,7 +351,7 @@ $('sendBtn').addEventListener('click', async () => {
 });
 $('againBtn').addEventListener('click', () => {
   collectFb(); save();
-  $('end').hidden = true; $('goBtn').textContent = 'Jogar'; $('start').hidden = false;
+  $('end').hidden = true; $('goBtn').textContent = 'Jogar'; $('resumeBtn').hidden = true; $('start').hidden = false;
 });
 $('copyBtn').addEventListener('click', async () => {
   collectFb(); save();
@@ -494,17 +501,21 @@ function drawBody(p, col, dark, kick) {
   }
 }
 function drawHint() {
-  // zona de contato disponível agora (verde) ou proibida (vermelho)
+  // anel na bola: verde = toque válido; amarelo = a ajuda vai trocar o membro; vermelho = falta (só com a ajuda desligada)
   if (!g || g.phase === 'dead' || g.phase === 'over') return;
   const p = g.players[ME], b = g.ball;
   const mine = (g.phase === 'possession' && g.r.owner === ME) || (g.phase === 'receive' && g.r.toPlay === ME);
   if (!mine || b.x > 0) return;
   const z = F.contactZone(p, b); if (!z) return;
-  const bad = g.phase === 'possession' && g.r.lastPart === z;
-  ctx.strokeStyle = bad ? '#ff4d4d' : '#5dff9a'; ctx.lineWidth = 3;
+  const rep = g.phase === 'possession' && g.r.lastPart === z;
+  const col = !rep ? '#5dff9a' : settings.help ? '#ffd23f' : '#ff4d4d';
+  ctx.strokeStyle = col; ctx.lineWidth = 3;
   ctx.beginPath(); ctx.arc(X(b.x), Y(b.y), C.R * S + 5, 0, Math.PI * 2); ctx.stroke();
-  ctx.fillStyle = bad ? '#ff6b6b' : '#8dffb8'; ctx.font = `700 ${Math.max(13, S * 0.17)}px Outfit`; ctx.textAlign = 'center';
-  ctx.fillText(bad ? `${F.LABEL[z]} de novo ✕` : F.LABEL[z], X(b.x), Y(b.y) - C.R * S - 10);
+  if (rep && !settings.help) { // só avisa em texto quando seria falta de verdade
+    ctx.save(); ctx.font = `800 ${Math.max(14, S * 0.18)}px Outfit, system-ui, sans-serif`; ctx.textAlign = 'center';
+    ctx.lineWidth = 4; ctx.strokeStyle = '#1a0a0a'; ctx.fillStyle = '#ff8a8a';
+    ctx.strokeText('repetido', X(b.x), Y(b.y) - C.R * S - 10); ctx.fillText('repetido', X(b.x), Y(b.y) - C.R * S - 10); ctx.restore();
+  }
 }
 function drawBall() {
   if (g.phase === 'idle') return;
