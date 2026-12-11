@@ -23,7 +23,8 @@ function doPost(e) {
     const d = JSON.parse(raw);
     if (!d || !d.id || !d.v || !d.pid) return out_('inválido');
     const fb = d.fb || {};
-    const row = [new Date(), d.v, d.id, d.pid, String(d.nick || '').slice(0, 24), d.mode, d.lv, d.rules, d.assist, d.help, d.status,
+    const row = [new Date(), 'v' + d.v, d.id, // 'v' evita a planilha converter a versão em número
+      d.pid, String(d.nick || '').slice(0, 24), d.mode, d.lv, d.rules, d.assist, d.help, d.status,
       (d.score || [])[0], (d.score || [])[1], d.won, d.dur, (d.points || []).length, d.swings, d.whiffs, d.fixes,
       fb.dif || '', fb.ctl || '', fb.again || '', String(fb.txt || '').slice(0, 600), d.device, raw];
     const sh = sheet_();
