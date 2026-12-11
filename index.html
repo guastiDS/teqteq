@@ -1217,14 +1217,23 @@ function drawBody(p, col, dark, kick) {
   }
   // short
   ctx.fillStyle = dark; ctx.beginPath(); ctx.roundRect(x - u * 0.16, hipY - u * 0.06, u * 0.32, u * 0.24, u * 0.05); ctx.fill();
-  // tronco
+  // tronco + braços saindo dos ombros (o de trás atrás do tronco, o da frente por cima)
   const lean = z === 'peito' ? kick * 0.12 : z === 'cabeca' ? kick * 0.18 : 0;
+  const sw = Math.abs(p.vx) > 0.1 ? Math.sin(g.t * 14) * 0.35 : Math.sin(g.t * 2.2) * 0.06; // balanço ao correr / respiração
+  const tx0 = x - f * lean * u * 0.3, shoY = shY + u * 0.07;
+  const arm = (sx, a1, a2, color) => { // ombro → cotovelo → mão (ângulos a partir da vertical, no sentido do rosto)
+    const ex = sx + f * Math.sin(a1) * u * 0.27, ey = shoY + Math.cos(a1) * u * 0.27;
+    const hx = ex + f * Math.sin(a2) * u * 0.25, hy = ey + Math.cos(a2) * u * 0.25;
+    ctx.strokeStyle = color; ctx.lineWidth = u * 0.075;
+    ctx.beginPath(); ctx.moveTo(sx, shoY); ctx.lineTo(ex, ey); ctx.lineTo(hx, hy); ctx.stroke();
+    ctx.strokeStyle = col; ctx.lineWidth = u * 0.1; // manguinha da camisa
+    ctx.beginPath(); ctx.moveTo(sx, shoY); ctx.lineTo(sx + f * Math.sin(a1) * u * 0.1, shoY + Math.cos(a1) * u * 0.1); ctx.stroke();
+  };
+  const backA = -0.55 - sw - kick * 0.3, frontA = 0.45 + sw + kick * 0.25; // braços abertos para equilíbrio
+  arm(tx0 - f * u * 0.1, backA, backA + 0.35, '#c99f7e');
   ctx.fillStyle = col; ctx.beginPath();
   ctx.roundRect(x - u * 0.17 - f * lean * u * 0.3, shY, u * 0.34, hipY - shY + u * 0.02, u * 0.1); ctx.fill();
-  // braços
-  ctx.strokeStyle = '#e9c3a0'; ctx.lineWidth = u * 0.08;
-  ctx.beginPath(); ctx.moveTo(x, shY + u * 0.08); ctx.lineTo(x - f * u * 0.28, shY + u * 0.42); ctx.stroke();
-  ctx.beginPath(); ctx.moveTo(x, shY + u * 0.08); ctx.lineTo(x + f * u * 0.14, shY + u * 0.45); ctx.stroke();
+  arm(tx0 + f * u * 0.1, frontA, frontA - 0.5, '#e9c3a0');
   // cabeça
   ctx.fillStyle = '#e9c3a0'; ctx.beginPath(); ctx.arc(x + f * lean * u * 0.4, headY, u * 0.13, 0, Math.PI * 2); ctx.fill();
   ctx.fillStyle = '#2a1a10'; ctx.beginPath(); ctx.arc(x + f * lean * u * 0.4, headY - u * 0.03, u * 0.13, Math.PI, 0); ctx.fill();

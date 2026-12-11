@@ -16,6 +16,7 @@ Métricas do judge: `node src/sim.js 300 <esq> <dir>` (5 seeds × 60 pontos).
 - **Fácil mais forte:** miss 0,16 → 0,12; err 0,20 → 0,17.
 - **Origem do link:** `?src=nome` no endereço (ex.: `?src=bola`) entra na telemetria (campo `src` e coluna device), para separar grupos de testadores do público geral.
 - Marcador de mira aparece em todos os modos de posicionamento.
+- Estética (feedback do Bernardo): braços saem dos ombros, não mais do meio do peito em V. Têm cotovelo e manguinha, o braço de trás fica atrás do tronco, e eles abrem para equilíbrio e balançam ao correr.
 
 **Judge**
 - Bots médio × médio: 44% esq., 4,7 passadas por ponto, 0 erros. Com o repertório, "bola fora" foi para 9,3% (antes 7,5%).
