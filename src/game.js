@@ -17,7 +17,7 @@ addEventListener('resize', resize); resize();
 const X = (x) => OX + x * S, Y = (y) => FY - y * S;
 
 // ---------- estado ----------
-const VERSION = '0.4';
+const VERSION = '0.4.1';
 const DEMO = /[?&]demo=1/.test(location.search); let demoBot = null;
 if (/[?&]clean=1/.test(location.search)) document.documentElement.classList.add('clean'); // captura de capa: sem HUD
 // Origem do link (?src=bola etc.) para separar grupos de jogadores na telemetria
@@ -76,10 +76,21 @@ const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(
 const pid = store.get('futmesa-pid', null) || (() => { const v = uid(); store.set('futmesa-pid', v); return v; })();
 // Experimento A/B (v0.4): metade dos aparelhos joga com o bot adaptativo, metade com níveis fixos.
 // Sorteio estável por aparelho (hash do pid); ?arm=adapt|fixed força um braço para teste.
-const ARM = (() => {
-  const q = /[?&]arm=(adapt|fixed)/.exec(location.search); if (q) return q[1];
+let ARM_SRC = 'hash';
+let ARM = (() => {
+  const q = /[?&]arm=(adapt|fixed)/.exec(location.search); if (q) { ARM_SRC = 'url'; return q[1]; }
   let h = 0; for (const ch of pid) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return h % 2 ? 'adapt' : 'fixed';
 })();
+// Interruptor remoto: se o servidor mandar arm (ex.: 'fixed'), vale para as próximas partidas. Falhou/demorou → segue o sorteio.
+if (TELEMETRY_URL && ARM_SRC === 'hash' && !DEMO) {
+  try {
+    const ctl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    if (ctl) setTimeout(() => ctl.abort(), 3000);
+    fetch(TELEMETRY_URL + '?cfg=1', { signal: ctl && ctl.signal }).then((r) => r.json()).then((c) => {
+      if (c && (c.arm === 'adapt' || c.arm === 'fixed')) { ARM = c.arm; ARM_SRC = 'cfg'; }
+    }).catch(() => {});
+  } catch (e) {}
+}
 const dLabel = (d) => d < 0.2 ? 'fácil' : d < 0.35 ? 'entre fácil e médio' : d < 0.65 ? 'médio' : d < 0.85 ? 'entre médio e difícil' : d < 1.15 ? 'difícil' : d < 1.35 ? 'acima do difícil' : 'expert';
 let dda = null;
 
@@ -123,7 +134,7 @@ function newTelemetry(kind) {
   T = { v: VERSION, id: uid(), pid, nick: settings.nick || '', mode: kind, ts: new Date().toISOString(),
     lv: settings.lv, rules: settings.ru, assist: settings.pos, help: settings.help, src: SRC, device: (matchMedia('(pointer:coarse)').matches ? 'touch' : 'mouse') + ' ' + innerWidth + 'x' + innerHeight + (SRC ? ' src=' + SRC : ''),
     status: 'playing', dur: 0, score: [0, 0], won: null, points: [], swings: 0, whiffs: 0, whiffLog: [], fixes: 0, fixLog: {}, contacts: { pe: 0, coxa: 0, peito: 0, cabeca: 0 },
-    myFaults: {}, train: kind === 'training' ? { steps: [], done: false } : undefined, fb: null, arm: kind === 'match' ? ARM : undefined };
+    myFaults: {}, train: kind === 'training' ? { steps: [], done: false } : undefined, fb: null, arm: kind === 'match' ? ARM : undefined, armSrc: kind === 'match' ? ARM_SRC : undefined };
   pointStart = 0; crossesAt = 0; serverAtStart = ME;
 }
 let pointStart = 0, crossesAt = 0, serverAtStart = -1, ptMoves = [];

@@ -3,6 +3,24 @@
 Métricas do judge: `node src/sim.js 300 <esq> <dir>` (5 seeds × 60 pontos).
 "humano:σ" = humano sintético (posicionamento assistido + erro de timing ~N(0,σ) em segundos).
 
+## v0.4.1 — 2026-12-11 · telemetria endurecida (pré-mortem #2, #3 e #4)
+Motivação: o endereço da planilha é público (está no código aberto). Sem segredo possível num cliente público, a defesa é em camadas, como num antifraude.
+
+**Receptor (apps_script/Code.gs v2)**
+1. **Esquema:** tamanho (≤ 30 KB), formato de id/pid/versão, domínios (modo, nível, regras, status, braço), placar 0–60, duração 0–7200 s. Fora disso vai para a aba `rejeitados`, com o motivo.
+2. **Limite de taxa:** 120 envios por aparelho a cada 10 min e 400/min no total; o log de rejeitados tem limite próprio (30/min, 5 mil linhas) para não virar vetor de spam.
+3. **Integridade da linha:** uma partida não troca de dono (pid), o status não volta (done → playing) e o placar não diminui.
+4. **Plausibilidade:** aceita, mas marca na nova coluna `flags`: `rapido_demais` (< 2,5 s por ponto), `pontos_inconsistentes`, `toques_por_seg`, `xp_alto`, `arm_adulterado` (braço diferente do sorteio do pid), `teste_arm_url` (meus testes com ?arm=), `fim_sem_placar`.
+5. **Higiene:** texto livre começando com = + - @ é gravado como texto (bloqueia injeção de fórmula no Sheets/Excel).
+6. **Interruptor remoto do A/B:** `?cfg=1` devolve `ARM_OVERRIDE` (propriedade do script). Mudar para `fixed` desliga o adaptativo para todos, sem publicar versão nova do jogo.
+- Nova coluna `arm` na planilha.
+
+**Cliente**
+- Registra `armSrc` (hash, url ou cfg) para a análise separar sorteio real de teste e de override.
+- Consulta o interruptor ao abrir (timeout de 3 s; se falhar, segue o sorteio).
+
+**Testes:** `apps_script/test_code.js` (Node, com SpreadsheetApp/Cache/Lock/Properties simulados): **32/32** — legítimos aceitos (incluindo o payload real da planilha e clientes antigos), 11 ataques rejeitados com o motivo certo, 4 flags de plausibilidade, limite de taxa em 120, interruptor ignorando valor inválido. Os 30 payloads reais da planilha foram conferidos contra as regras: nenhum seria rejeitado.
+
 ## v0.4 — 2026-12-11 · bot adaptativo + experimento A/B
 Plano completo e métricas em `EXPERIMENTO_v04.md`, registrado antes de olhar os dados.
 
