@@ -12,6 +12,7 @@ const FutmesaCore = (() => {
     R: 0.11,             // raio da bola (circunferência ~69 cm)
     E_TABLE: 0.74, F_TABLE: 0.9, E_FLOOR: 0.45, E_NET: 0.25,
     SERVE_LINE: 2.0,     // linha de saque a 2 m do fundo da mesa
+    SERVE_VX: 5.0, SERVE_MAX: 3.3, // saque: vx máx. 5 m/s; sacador no máx. a 3,3 m do fundo
     P_SPEED: 3.8, P_JUMP: 3.2, P_MIN_X: 0.35, P_MAX_X: 5.4,
     // zonas de contato (altura relativa aos pés)
     ZONES: [['pe', -0.1, 0.45], ['coxa', 0.45, 0.9], ['peito', 0.9, 1.42], ['cabeca', 1.42, 1.98]],
@@ -332,10 +333,24 @@ const FutmesaCore = (() => {
     if (k === 'attack' && touches + 1 < minT) k = 'control'; // recepção do saque: mínimo 2
     return { zone: z, kind: k };
   }
+  // Saque: velocidade horizontal limitada — sacar de longe dá mais tempo de voo, não mais força
+  function serveVelocity(bx, by, side, aim, rand) {
+    const tx = -side * C.L * (0.2 + 0.6 * clamp(aim, 0, 1)), ty = tableY(tx) + C.R;
+    let out = null;
+    for (let sp = C.SERVE_VX; sp >= 2.5 && !out; sp -= 0.2) {
+      const vx = -side * sp, T = Math.abs(tx - bx) / sp;
+      const vy = (ty - by + 0.5 * C.G * T * T) / T;
+      const t0 = (0 - bx) / vx, y0 = by + vy * t0 - 0.5 * C.G * t0 * t0;
+      if (t0 > 0 && y0 > NET_TOP + C.R + 0.2 && clearsOwnTable(bx, by, vx, vy, t0)) out = { vx, vy };
+    }
+    if (!out) out = attackVelocity(bx, by, side, aim, 'pe', rand);
+    out.vx *= 1 + 0.04 * rand.normal(); out.vy *= 1 + 0.03 * rand.normal();
+    return out;
+  }
   function serveKick(g) {
     const s = g.server, p = g.players[s], b = g.ball;
     b.held = false; b._edgeHit = false;
-    const v = attackVelocity(b.x, b.y, s, 0.55 + 0.3 * g.rand(), 'pe', g.rand);
+    const v = serveVelocity(b.x, b.y, s, 0.55 + 0.3 * g.rand(), g.rand);
     b.vx = v.vx; b.vy = v.vy;
     p.swing = null; p.cd = C.CONTACT_CD; p.lastZone = 'pe'; p.flash = 0.3;
     g.phase = 'possession'; g.phaseT = 0;
@@ -350,7 +365,8 @@ const FutmesaCore = (() => {
     p.x += p.vx * dt;
     // no saque o sacador anda livremente, mas atrás da linha de saque (2 m do fundo)
     const minX = serving ? C.L + C.SERVE_LINE + 0.05 : C.P_MIN_X;
-    const lo = p.side * minX, hi = p.side * C.P_MAX_X;
+    const maxX = serving ? C.L + C.SERVE_MAX : C.P_MAX_X;
+    const lo = p.side * minX, hi = p.side * maxX;
     const px0 = p.x;
     p.x = clamp(p.x, Math.min(lo, hi), Math.max(lo, hi));
     if (p.x !== px0) p.vx = 0; // encostou no limite: para de "andar no lugar"

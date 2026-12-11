@@ -3,6 +3,23 @@
 Métricas do judge: `node src/sim.js 300 <esq> <dir>` (5 seeds × 60 pontos).
 "humano:σ" = humano sintético (posicionamento assistido + erro de timing ~N(0,σ) em segundos).
 
+## v0.2.9 — 2026-12-11 (hotfix)
+**Exploit relatado por um amigo:** "afastava o boneco e sacava com o botão de ataque: fiz 3–4 aces".
+
+**Diagnóstico:** o saque usava o cálculo de ataque, que mantém a altura e encurta o tempo de voo. Sacar de longe saía *mais rápido*. Ace contra o bot, por distância do sacador ao fundo da mesa:
+
+| Bot | 2,1 m | 3 m | 4 m |
+|---|---|---|---|
+| Fácil | 23% (5,0 m/s) | 42% (6,1) | **63%** (7,3) |
+| Médio | 13% | 14% | 24% |
+| Difícil | 7% | 8% | 10% |
+
+**Correção:** saque com velocidade horizontal máxima de 5 m/s (de longe, a bola sobe mais e voa mais tempo); folga mínima de 0,2 m sobre a rede; sacador limitado a 3,3 m do fundo.
+**Depois:** fácil 16/19/20%, médio 14/14/14%, difícil 8/8/8%. O ace não depende mais da distância.
+
+**Também:** a partida do Rodrigo (v0.2.8, fácil, Lazer, automático, 11×5) foi lançada manualmente na planilha. Ele jogou pelo link do Claude, que não grava. Feedback: "monótono para receber e movimentar o boneco".
+**Judge:** bots médio × médio 45,5% esq., 5,1 passadas por ponto, 0,01 falta de saque por ponto, 0 erros.
+
 ## v0.2.8 — 2026-12-11
 **Motivado pela partida do Bernardo** (v0.2.6, computador, médio, 17×15 vitória, 10 min, 7% de apertos perdidos, 14 golpes: 10 peixinhos e 4 bicicletas):
 - 13 dos 15 pontos perdidos foram erros dele no ataque: 8 bolas fora e 5 na própria mesa. O bot quase não ganhou ponto atacando.
