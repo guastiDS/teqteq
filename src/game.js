@@ -19,7 +19,7 @@ const X = (x) => OX + x * S, Y = (y) => FY - y * S;
 // ---------- estado ----------
 const VERSION = '0.2.5';
 // Endpoint do Apps Script (planilha 'Futmesa — Telemetria'). Vazio = só WhatsApp.
-const TELEMETRY_URL = 'https://script.google.com/macros/s/AKfycbzw-IYLjHfbE0w87dUI-ghRnGUeU7rihhBkvr7-doFGSVYMN-ISI10EIu9FLp5C-3ko/exec';
+const TELEMETRY_URL = 'https://script.google.com/macros/s/AKfycbwEN2hNQIU2XuPmGCzB_abG3Uz8NGP7wCygPRqv4UTpv1XK7dgAC5Vhbd7qH5Uicw_5/exec';
 const settings = { lv: 'medio', ru: 'oficial', assist: true, help: true, nick: '' };
 const SPEED = { facil: 0.7, medio: 0.76, dificil: 0.82 };
 const LVN = { facil: 'fácil', medio: 'médio', dificil: 'difícil' };
