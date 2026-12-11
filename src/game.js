@@ -130,10 +130,14 @@ applyDevice();
 addEventListener('keydown', () => { if (!document.body.classList.contains('desk') && !matchMedia('(pointer:coarse)').matches) applyDevice(); });
 
 // ---------- menus ----------
+function showDesc(attr) {
+  const sel = document.querySelector(`[data-${attr}].sel`), el = document.getElementById('desc-' + attr);
+  if (el) el.textContent = sel ? (sel.dataset.desc || '') : '';
+}
 function pick(attr, key, conv) {
   document.querySelectorAll(`[data-${attr}]`).forEach((b) => b.addEventListener('click', () => {
     document.querySelectorAll(`[data-${attr}]`).forEach((x) => x.classList.remove('sel'));
-    b.classList.add('sel'); settings[key] = conv(b.dataset[attr]);
+    b.classList.add('sel'); settings[key] = conv(b.dataset[attr]); showDesc(attr);
   }));
 }
 pick('lv', 'lv', String); pick('ru', 'ru', String); pick('pos', 'pos', String); pick('rh', 'help', (v) => v === '1');
@@ -142,6 +146,8 @@ if (!settings.pos || !store.get('futmesa-v03', false)) { settings.pos = 'assist'
 delete settings.assist;
 for (const [a, v] of [['lv', settings.lv], ['ru', settings.ru], ['pos', settings.pos], ['rh', settings.help ? '1' : '0']])
   document.querySelectorAll(`[data-${a}]`).forEach((b) => b.classList.toggle('sel', b.dataset[a] === v));
+['lv', 'ru', 'pos', 'rh'].forEach(showDesc);
+document.querySelectorAll('.ver').forEach((el) => { el.textContent = 'v' + VERSION + ' beta'; }); // rótulo sempre igual à versão do código
 $('nick').value = settings.nick || '';
 if (store.get('futmesa-trained', false)) $('firstTip').hidden = true;
 

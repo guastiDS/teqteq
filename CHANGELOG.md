@@ -16,6 +16,8 @@ Métricas do judge: `node src/sim.js 300 <esq> <dir>` (5 seeds × 60 pontos).
 - **Fácil mais forte:** miss 0,16 → 0,12; err 0,20 → 0,17.
 - **Origem do link:** `?src=nome` no endereço (ex.: `?src=bola`) entra na telemetria (campo `src` e coluna device), para separar grupos de testadores do público geral.
 - Marcador de mira aparece em todos os modos de posicionamento.
+- Tela inicial: cada grupo de opções (adversário, regras, posicionamento, ajuda) tem uma linha curta explicando a opção selecionada (sugestão do Bernardo).
+- Correção: o rótulo da tela inicial estava preso em "v0.2.7 alpha" desde a v0.2.8; agora lê a versão direto do código.
 - Estética (feedback do Bernardo): braços saem dos ombros, não mais do meio do peito em V. Têm cotovelo e manguinha, o braço de trás fica atrás do tronco, e eles abrem para equilíbrio e balançam ao correr.
 
 **Judge**

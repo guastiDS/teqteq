@@ -71,12 +71,12 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:16px/1
 <div class="ov" id="start">
   <div class="card startc">
     <div class="ca">
-      <h1>Fut<b>mesa</b> <small class="ver">v0.2.7 alpha</small></h1>
+      <h1>Fut<b>mesa</b> <small class="ver">v0.3 beta</small></h1>
       <p>Devolva a bola sobre a mesa curva com pé, coxa, peito e cabeça, sem as mãos.</p>
-      <div class="row"><label>Adversário</label><button class="opt" data-lv="facil">Fácil</button><button class="opt sel" data-lv="medio">Médio</button><button class="opt" data-lv="dificil">Difícil</button></div>
-      <div class="row"><label>Regras</label><button class="opt sel" data-ru="oficial">Oficial · 15</button><button class="opt" data-ru="lazer">Lazer · 11</button><button class="opt" data-ru="rapido">Rápido · 7</button></div>
-      <div class="row"><label>Posicionamento</label><button class="opt sel" data-pos="assist">Assistido</button><button class="opt" data-pos="manual">Manual</button><button class="opt" data-pos="auto">Automático</button></div>
-      <div class="row"><label>Ajuda nas regras (corrige membro repetido, 3º toque e recepção do saque)</label><button class="opt sel" data-rh="1">Ligada</button><button class="opt" data-rh="0">Desligada · regra pura</button></div>
+      <div class="row"><label>Adversário</label><button class="opt" data-lv="facil" data-desc="Bot erra bastante e devolve bolas fáceis. Bom para aprender.">Fácil</button><button class="opt sel" data-lv="medio" data-desc="Bot equilibrado: varia bola curta, funda e alta.">Médio</button><button class="opt" data-lv="dificil" data-desc="Bot rápido e preciso: busca o canto vazio e usa golpes.">Difícil</button><small class="desc" id="desc-lv"></small></div>
+      <div class="row"><label>Regras</label><button class="opt sel" data-ru="oficial" data-desc="Set de 15 pontos com 2 de vantagem. Quem faz o ponto saca.">Oficial · 15</button><button class="opt" data-ru="lazer" data-desc="Set de 11 pontos. O saque alterna a cada 2 pontos.">Lazer · 11</button><button class="opt" data-ru="rapido" data-desc="Set de 7 pontos, para uma partida de 1 a 2 minutos.">Rápido · 7</button><small class="desc" id="desc-ru"></small></div>
+      <div class="row"><label>Posicionamento</label><button class="opt sel" data-pos="assist" data-desc="Você corre até a bola; o jogo só faz o ajuste fino no fim.">Assistido</button><button class="opt" data-pos="manual" data-desc="Você controla tudo sozinho. Mais difícil e mais preciso.">Manual</button><button class="opt" data-pos="auto" data-desc="O jogo leva o boneco até a bola; você só aperta os botões. Bom para crianças.">Automático</button><small class="desc" id="desc-pos"></small></div>
+      <div class="row"><label>Ajuda nas regras</label><button class="opt sel" data-rh="1" data-desc="Se o toque seria falta (mesmo membro, 3º toque), o jogo troca pelo toque válido.">Ligada</button><button class="opt" data-rh="0" data-desc="Regra pura: tocar duas vezes com o mesmo membro é ponto do adversário.">Desligada · regra pura</button><small class="desc" id="desc-rh"></small></div>
     </div>
     <div class="cb">
       <div class="row"><label for="nick">Seu apelido (opcional)</label><input id="nick" maxlength="24" autocomplete="off" placeholder="como seus amigos te chamam"></div>
@@ -107,6 +107,7 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:16px/1
 .three{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:12px}.go.wa{display:grid;place-items:center;text-decoration:none;background:transparent;color:var(--ink);border:2px solid #25d366;font-size:16px}.go.wa.prime{background:#25d366;color:#062b14}#sumBox[hidden]{display:none}
 @media (max-width:560px){.three{grid-template-columns:1fr}}
 .moves{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:10px 0 2px}
+.desc{display:block;width:100%;font-size:12.5px;opacity:.72;margin-top:-2px;min-height:1.2em;line-height:1.3}
 .mv{border:1px solid rgba(255,210,63,.45);border-radius:12px;padding:6px 8px;background:rgba(255,210,63,.07);line-height:1.25}
 .mv b{display:block;color:var(--acc);font-size:14px}.mv span{display:block;font-size:13px}.mv small{opacity:.65;font-size:12px}
 .keys{position:fixed;left:max(12px,env(safe-area-inset-left));bottom:max(12px,env(safe-area-inset-bottom));background:var(--glass);border-radius:12px;padding:8px 12px;font-size:13px;line-height:1.5;display:none;pointer-events:none}
