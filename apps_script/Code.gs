@@ -8,9 +8,10 @@ const COLS = ['recebido_em','versao','match_id','pid','jogador','modo','nivel','
   'placar_eu','placar_bot','venceu','duracao_s','pontos','swings','whiffs','fixes',
   'fb_dificuldade','fb_controles','fb_de_novo','fb_texto','device','json'];
 
+const SHEET_ID = '1DKSCHR5eUVW7og_XJD8ZfhoP3eRzfUle_9n_fSt1uSw'; // planilha 'Futmesa — Telemetria'
 function sheet_() {
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
-  return ss.getSheets()[0];
+  // abre pelo ID: funciona com o script dentro da planilha ou avulso
+  return SpreadsheetApp.openById(SHEET_ID).getSheets()[0];
 }
 
 function doPost(e) {

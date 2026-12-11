@@ -17,6 +17,12 @@ Métricas do judge: `node src/sim.js 300 <esq> <dir>` (5 seeds × 60 pontos).
 - Telemetria automática: envio por POST (texto) para o Apps Script da planilha "Futmesa — Telemetria" (uma linha por partida, atualizada quando chega feedback); abandono enviado por sendBeacon. No artifact (com CSP), o WhatsApp continua de reserva.
 - Repositório pronto para o GitHub Pages (sem a pasta data/).
 
+**Infra de telemetria (ativa)**
+- Planilha "Futmesa — Telemetria" (Drive do Bernardo, id 1DKSCHR5…uSw) + Apps Script publicado como app da Web (acesso: qualquer pessoa).
+- Teste de ponta a ponta: POST de uma partida de teste → linha gravada → linha apagada.
+- Backfill: as 4 partidas conhecidas entraram na planilha (sem a coluna `json`; os dados brutos estão em `data/`).
+- Errata: a partida 2×14 do Bernardo foi na v0.2 (não na v0.2.1).
+
 **Judge**: bots médio × médio 53% esq., 4,8 passadas/ponto, 0 erros.
 
 ## v0.2.4 — 2026-12-11
