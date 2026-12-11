@@ -7,6 +7,40 @@ const FutmesaAI = (() => {
     medio: { react: 0.16, speed: 0.86, err: 0.18, aggr: 0.4, aimNoise: 0.3, miss: 0.11, mix: { normal: 0.5, deep: 0.15, short: 0.15, lob: 0.1, power: 0.1 } },
     dificil: { react: 0.1, speed: 0.93, err: 0.12, aggr: 0.6, aimNoise: 0.18, miss: 0.06, mix: { normal: 0.3, smart: 0.3, lob: 0.1, power: 0.3 } },
   };
+  // Âncoras de dificuldade contínua d: 0 = fácil, 0,5 = médio, 1 = difícil, 1,5 = expert (só o adaptativo chega lá)
+  LEVELS.expert = { react: 0.07, speed: 0.97, err: 0.08, aggr: 0.75, aimNoise: 0.12, miss: 0.03, mix: { normal: 0.15, smart: 0.4, lob: 0.1, power: 0.35 } };
+  const ANCH = [[0, 'facil'], [0.5, 'medio'], [1, 'dificil'], [1.5, 'expert']];
+  const D_MIN = 0, D_MAX = 1.5, LV_D = { facil: 0, medio: 0.5, dificil: 1 };
+  function levelAt(d) {
+    d = Math.max(D_MIN, Math.min(D_MAX, d));
+    let i = 0; while (i < ANCH.length - 2 && d > ANCH[i + 1][0]) i++;
+    const [d0, a] = ANCH[i], [d1, b] = ANCH[i + 1], t = (d - d0) / (d1 - d0), A = LEVELS[a], B = LEVELS[b];
+    const out = {}; for (const k of ['react', 'speed', 'err', 'aggr', 'aimNoise', 'miss']) out[k] = A[k] + (B[k] - A[k]) * t;
+    const mix = {}; for (const k of new Set([...Object.keys(A.mix), ...Object.keys(B.mix)])) mix[k] = (A.mix[k] || 0) * (1 - t) + (B.mix[k] || 0) * t;
+    out.mix = mix; return out;
+  }
+  // Ritmo do jogo acompanha a dificuldade (fácil 0,70× … difícil 0,82× … expert 0,86×)
+  const speedAt = (d) => d <= 1 ? 0.7 + 0.12 * Math.max(0, d) : 0.82 + 0.08 * Math.min(0.5, d - 1);
+
+  // Controlador de dificuldade (DDA) — rating logístico por ponto, estilo Elo/Glicko:
+  //   P(jogador vence o ponto) = σ(β·(θ − d)),  θ = habilidade do jogador na escala de d
+  //   β = 2,5 calibrado na telemetria v0.3 (vitória por ponto: fácil 88%, médio 56%, difícil 38%)
+  //   a cada ponto: θ ← θ + K·(y − p̂)/β, K = max(0,35; 1/√(1+n/10)) cai com o nº de pontos (incerteza diminui) mas não zera (o jogador aprende)
+  //   o bot fica em d = θ − logit(alvo)/β (alvo = 55% de pontos para o jogador), mudando no máx. 0,06 por ponto
+  const BETA = 2.5, sig = (z) => 1 / (1 + Math.exp(-z)), logit = (p) => Math.log(p / (1 - p));
+  function createDDA({ d0 = 0.5, theta = null, n = 0, target = 0.55 } = {}) {
+    const off = logit(target) / BETA;
+    const st = { theta: theta == null ? d0 + off : theta, n, d: d0, target };
+    st.p = () => sig(BETA * (st.theta - st.d));
+    st.update = (won) => {
+      const ph = st.p(), K = Math.max(0.35, 1.0 / Math.sqrt(1 + st.n / 10));
+      st.theta += K * ((won ? 1 : 0) - ph) / BETA; st.n++;
+      const want = Math.max(D_MIN, Math.min(D_MAX, st.theta - off));
+      st.d += Math.max(-0.06, Math.min(0.06, want - st.d));
+      return st.d;
+    };
+    return st;
+  }
   const ZONE_MID = { pe: 0.28, coxa: 0.68, peito: 1.16, cabeca: 1.68 };
 
   // Onde o jogador deve ficar para pegar a bola numa zona preferida.
@@ -55,10 +89,13 @@ const FutmesaAI = (() => {
   }
 
   function createBot(side, level = 'medio', seed = 7) {
-    const L = LEVELS[level] || LEVELS.medio;
+    // level: nome ('medio'), número d contínuo, ou função () => d (dificuldade que muda durante a partida)
+    const getL = typeof level === 'function' ? () => levelAt(level()) : null;
+    let L = typeof level === 'number' ? levelAt(level) : (LEVELS[level] || LEVELS.medio);
     const rand = F.rng(seed);
     let lastPhase = null, reactT = 0, planT = 0, plan = null, serveDelay = 0.7, decided = null, errX = 0;
     return function think(g, dt) {
+      if (getL && g.phase !== lastPhase && g.phase === 'serve') L = getL(); // troca de nível só entre pontos
       const inp = { move: 0, speed: L.speed, aim: 0.6 };
       const p = g.players[side], r = g.r, b = g.ball;
       if (g.phase !== lastPhase) { lastPhase = g.phase; reactT = L.react; decided = null; errX = L.err * rand.normal(); serveDelay = 0.5 + 0.6 * rand(); }
@@ -141,6 +178,6 @@ const FutmesaAI = (() => {
       return inp;
     };
   }
-  return { createBot, createHumanProxy, assistMove, assistTarget, planContact, LEVELS };
+  return { createBot, createHumanProxy, assistMove, assistTarget, planContact, LEVELS, levelAt, speedAt, createDDA, LV_D, BETA };
 })();
 if (typeof module !== 'undefined') module.exports = FutmesaAI;

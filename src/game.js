@@ -17,7 +17,7 @@ addEventListener('resize', resize); resize();
 const X = (x) => OX + x * S, Y = (y) => FY - y * S;
 
 // ---------- estado ----------
-const VERSION = '0.3.5';
+const VERSION = '0.4';
 const DEMO = /[?&]demo=1/.test(location.search); let demoBot = null;
 if (/[?&]clean=1/.test(location.search)) document.documentElement.classList.add('clean'); // captura de capa: sem HUD
 // Origem do link (?src=bola etc.) para separar grupos de jogadores na telemetria
@@ -74,6 +74,14 @@ const store = { get(k, d) { try { const v = localStorage.getItem(k); return v ==
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} } };
 const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
 const pid = store.get('futmesa-pid', null) || (() => { const v = uid(); store.set('futmesa-pid', v); return v; })();
+// Experimento A/B (v0.4): metade dos aparelhos joga com o bot adaptativo, metade com níveis fixos.
+// Sorteio estável por aparelho (hash do pid); ?arm=adapt|fixed força um braço para teste.
+const ARM = (() => {
+  const q = /[?&]arm=(adapt|fixed)/.exec(location.search); if (q) return q[1];
+  let h = 0; for (const ch of pid) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return h % 2 ? 'adapt' : 'fixed';
+})();
+const dLabel = (d) => d < 0.2 ? 'fácil' : d < 0.35 ? 'entre fácil e médio' : d < 0.65 ? 'médio' : d < 0.85 ? 'entre médio e difícil' : d < 1.15 ? 'difícil' : d < 1.35 ? 'acima do difícil' : 'expert';
+let dda = null;
 
 // ---------- som / vibração ----------
 let ac = null;
@@ -115,7 +123,7 @@ function newTelemetry(kind) {
   T = { v: VERSION, id: uid(), pid, nick: settings.nick || '', mode: kind, ts: new Date().toISOString(),
     lv: settings.lv, rules: settings.ru, assist: settings.pos, help: settings.help, src: SRC, device: (matchMedia('(pointer:coarse)').matches ? 'touch' : 'mouse') + ' ' + innerWidth + 'x' + innerHeight + (SRC ? ' src=' + SRC : ''),
     status: 'playing', dur: 0, score: [0, 0], won: null, points: [], swings: 0, whiffs: 0, whiffLog: [], fixes: 0, fixLog: {}, contacts: { pe: 0, coxa: 0, peito: 0, cabeca: 0 },
-    myFaults: {}, train: kind === 'training' ? { steps: [], done: false } : undefined, fb: null };
+    myFaults: {}, train: kind === 'training' ? { steps: [], done: false } : undefined, fb: null, arm: kind === 'match' ? ARM : undefined };
   pointStart = 0; crossesAt = 0; serverAtStart = ME;
 }
 let pointStart = 0, crossesAt = 0, serverAtStart = -1, ptMoves = [];
@@ -207,10 +215,15 @@ function newGame() {
   const RU = { oficial: [15, 'winner'], lazer: [11, 'alt2'], rapido: [7, 'alt2'] }[settings.ru] || [15, 'winner'];
   g = F.createGame({ points: RU[0], serveRule: RU[1], setsToWin: 1, timeScale: SPEED[settings.lv], seed: (Math.random() * 1e9) | 0, firstServer: ME });
   if (DEMO) AI.LEVELS.demo = Object.assign({}, AI.LEVELS.dificil, { miss: 0.02, mix: { power: 0.7, normal: 0.3 } });
-  bot = AI.createBot(BOT, DEMO ? 'demo' : settings.lv, (Math.random() * 1e9) | 0);
+  if (ARM === 'adapt' && !DEMO) {
+    // habilidade estimada do jogador (θ) persiste entre partidas neste aparelho
+    const sk = store.get('futmesa-skill', null);
+    dda = AI.createDDA({ d0: AI.LV_D[settings.lv], theta: sk && sk.n >= 10 ? sk.theta : null, n: sk && sk.n >= 10 ? Math.min(sk.n, 40) : 0 });
+    bot = AI.createBot(BOT, () => dda.d, (Math.random() * 1e9) | 0);
+  } else { dda = null; bot = AI.createBot(BOT, DEMO ? 'demo' : settings.lv, (Math.random() * 1e9) | 0); }
   $('start').hidden = true; $('end').hidden = true; $('coach').hidden = true; $('skipBtn').hidden = true; $('hud').hidden = false; $('resumeBtn').hidden = true;
   paused = false; running = true;
-  newTelemetry('match'); resetFeed(); $('feed').hidden = false; checkRotate(); save();
+  newTelemetry('match'); if (dda) { T.d0 = dda.d; T.th0 = +dda.theta.toFixed(3); } resetFeed(); $('feed').hidden = false; checkRotate(); save();
   toast('Seu saque', isDesk() ? 'Aperte K (ou J) para sacar' : 'Toque em Ataque para sacar');
 }
 $('goBtn').addEventListener('click', newGame);
@@ -345,7 +358,14 @@ function handleEvents(batch) {
       } else { if (streak >= 3) feed('Sequência quebrada', 0, 'bad'); streak = 0; }
       toast(mine ? 'Ponto seu!' : 'Ponto do bot', e.reason);
       beep(mine ? 660 : 220, 0.18, 0.09, mine ? 'sine' : 'sawtooth');
-      if (T && T.points.length < 120) T.points.push({ w: mine ? 1 : 0, r: e.reason, c: g.stats.crosses - crossesAt, d: +(g.t - pointStart).toFixed(1), s: serverAtStart === ME ? 1 : 0, m: ptMoves.join(' ') || undefined }); ptMoves = [];
+      if (T && T.points.length < 120) T.points.push({ w: mine ? 1 : 0, r: e.reason, c: g.stats.crosses - crossesAt, d: +(g.t - pointStart).toFixed(1), s: serverAtStart === ME ? 1 : 0, m: ptMoves.join(' ') || undefined, bd: dda ? +dda.d.toFixed(2) : undefined, ph: dda ? +dda.p().toFixed(3) : undefined }); ptMoves = [];
+      if (dda) {
+        const d0p = dda.d, before = dLabel(d0p); dda.update(mine); const after = dLabel(dda.d);
+        g.cfg.timeScale = AI.speedAt(dda.d);
+        store.set('futmesa-skill', { theta: +dda.theta.toFixed(3), n: dda.n });
+        if (T) { T.d1 = +dda.d.toFixed(2); T.th1 = +dda.theta.toFixed(3); T.nSkill = dda.n; }
+        if (after !== before) feed((dda.d > d0p ? 'Bot subiu: ' : 'Bot aliviou: ') + after, 0, 'help');
+      }
       crossesAt = g.stats.crosses; pointStart = g.t;
       if (T) { T.score = [g.score[ME], g.score[BOT]]; T.dur = Math.round(g.t); if (g.phase !== 'over' && !g.pending?.over) save(); }
     }
@@ -368,7 +388,8 @@ $('nick2').addEventListener('input', () => refreshWa());
 function showEnd(win, score) {
   running = false;
   $('endT').textContent = win ? 'Vitória!' : 'Derrota';
-  $('endP').textContent = `${score[0]} × ${score[1]} contra o bot ${LVN[settings.lv]} · +${xpMatch} XP (total ${xpTotal}). Conta pra gente como foi:`;
+  const adj = dda ? ` O bot se ajustou a você: começou ${LVN[settings.lv]} e terminou ${dLabel(dda.d)}.` : '';
+  $('endP').textContent = `${score[0]} × ${score[1]} contra o bot ${LVN[settings.lv]} · +${xpMatch} XP (total ${xpTotal}).${adj} Conta pra gente como foi:`;
   fb.dif = fb.ctl = fb.again = null; $('fbTxt').value = '';
   document.querySelectorAll('[data-q] .opt').forEach((x) => x.classList.remove('sel'));
   $('nick2').value = (T && T.nick) || ''; $('fbStat').textContent = ''; $('end').hidden = false;

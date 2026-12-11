@@ -3,6 +3,25 @@
 Métricas do judge: `node src/sim.js 300 <esq> <dir>` (5 seeds × 60 pontos).
 "humano:σ" = humano sintético (posicionamento assistido + erro de timing ~N(0,σ) em segundos).
 
+## v0.4 — 2026-12-11 · bot adaptativo + experimento A/B
+Plano completo e métricas em `EXPERIMENTO_v04.md`, registrado antes de olhar os dados.
+
+**Mudanças**
+- **Dificuldade contínua** d ∈ [0; 1,5]: interpola reação, velocidade, erro, mira, agressividade, chance de errar e o repertório (bola curta, funda, alta, golpe especial, "smart"). Novo nível **expert** (d = 1,5), que só o adaptativo alcança.
+- **Controlador (DDA):** rating logístico por ponto, P(jogador vence) = σ(2,5·(θ − d)), atualizado a cada ponto; o bot mira 55% de pontos para o jogador e muda no máximo 0,06 por ponto, só entre pontos. A habilidade θ fica salva no aparelho.
+- **A/B 50/50 por aparelho** (`arm` = adapt ou fixed na telemetria). No adapt, a lista de lances avisa "Bot subiu: difícil" / "Bot aliviou: médio" e o fim da partida mostra onde o bot terminou.
+- Telemetria: `arm`, `d0`/`d1` (dificuldade no início e no fim), `th0`/`th1` (θ), e em cada ponto `bd` (dificuldade do bot) e `ph` (probabilidade prevista), para recalibrar o modelo com dados reais.
+
+**Juiz**
+| Teste | Resultado |
+|---|---|
+| Curva bot×bot, jogador médio contra d fixo (300 pts) | d 0: 49% · 0,5: 46% · 1: 30% · 1,5: 20%. Monótona de 0,5 para cima; entre fácil e médio quase plana para bots (para humanos não: 88% contra 56%) |
+| Adaptativo contra jogador "difícil" (150 pts, 2 seeds) | bot sobe para d ≈ 0,9–1,2; vitória do jogador 54–60% |
+| Adaptativo contra jogador "médio" (150 pts, 2 seeds) | bot desce para perto de 0 (efeito da curva plana entre bots); vitória 43–44% |
+| Partida no navegador, nos dois braços | adapt: d 0,50 → 0,68 em 3×0, mensagem certa no fim; fixed: sem campos de DDA; 0 erros |
+
+**Limitação assumida:** entre bots o sinal é fraco e o controlador oscila (± 0,3 em 15 pontos). O β certo só sai dos dados humanos; por isso cada ponto registra `bd` e `ph`.
+
 ## v0.3.5 — 2026-12-11
 **Primeira partida pelo itch.io** (Bernardo, `src=itch`, 7×2 no médio, 4 bicicletas, 262 XP): a telemetria pelo itch funcionou. Feedback: *"O jogador cai pro lado errado na bicicleta."*
 
