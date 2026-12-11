@@ -53,7 +53,7 @@ function sendAuto(doc, beacon) {
   try {
     if (beacon && navigator.sendBeacon) return Promise.resolve(navigator.sendBeacon(TELEMETRY_URL, new Blob([body], { type: 'text/plain' })));
     return fetch(TELEMETRY_URL, { method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'text/plain' }, body, keepalive: body.length < 60000 })
-      .then(() => { autoOk = true; return true; }).catch(() => false);
+      .then(() => { autoOk = true; endNotes(); return true; }).catch(() => false);
   } catch (e) { return Promise.resolve(false); }
 }
 function save(beacon) {
@@ -280,10 +280,13 @@ function showEnd(win, score) {
   fb.dif = fb.ctl = fb.again = null; $('fbTxt').value = '';
   document.querySelectorAll('[data-q] .opt').forEach((x) => x.classList.remove('sel'));
   $('nick2').value = (T && T.nick) || ''; $('fbStat').textContent = ''; $('end').hidden = false;
+  endNotes();
+  refreshWa();
+}
+function endNotes() {
   const viaWa = !autoOk && !db;
   $('waBtn').classList.toggle('prime', viaWa); $('waBtn').hidden = !viaWa; $('dbNote').hidden = !viaWa;
   $('autoNote').hidden = !autoOk;
-  refreshWa();
 }
 function summary() {
   if (!T) return '';
