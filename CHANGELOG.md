@@ -3,6 +3,26 @@
 Métricas do judge: `node src/sim.js 300 <esq> <dir>` (5 seeds × 60 pontos).
 "humano:σ" = humano sintético (posicionamento assistido + erro de timing ~N(0,σ) em segundos).
 
+## v0.2.6 — 2026-12-11
+**Motivado por:** feedback da enteada do Bernardo (11 anos): "o joguinho é bem legal, mas deveria ter mais movimentos"; ela não terminou nenhum set, e a partida dela não chegou à planilha (furo na telemetria de abandono).
+
+**Mudanças**
+- Telemetria contínua: grava no início da partida e a cada ponto (upsert por match_id). Partida que fica em `status=playing` sem atualização = abandono, com o placar em que a pessoa largou.
+- Modo **Rápido · 7 pontos** (saque alterna a cada 2).
+- **Golpes do modo realista** (só para o jogador humano; bots ainda sem):
+  - Bicicleta: no ar + bola na altura do peito/cabeça + Ataque → conta como pé; vx ≈ 7,6 m/s, descendo.
+  - Peixinho: correndo (|vx| > 1,5 m/s) + bola no peito/coxa + Ataque → conta como cabeça; vx ≈ 7,0 m/s.
+  - Chute forte: bola baixa + Ataque → pé; vx ≈ 6,6 m/s.
+  - O tiro é reduzido só o necessário para passar a rede; a imprecisão é maior (σ 0,07–0,085 contra 0,04–0,065).
+  - Animação própria (corpo gira na bicicleta, mergulha no peixinho), nome do golpe na tela, rastro da bola, vibração e tremida de tela.
+- Telemetria registra `moves` (contagem de golpes por partida).
+
+**Judge**
+- Bots médio × médio inalterados: 53% esq., 4,8 passadas por ponto, 0 erros.
+- Primeira tentativa: os bots usavam peixinho sem querer, e "bola fora" foi de 7,5% para 17,5% → golpes restritos ao humano.
+- Humano sintético com golpes × médio: 84,7% (sem golpes: 84,3%), ou seja, risco e recompensa equilibrados.
+- Teste de unidade dos golpes: bicicleta (7,7; −1,2), peixinho (5,8; 2,0), chute forte (4,1; 4,2), toque normal de peito (5,3; 2,3).
+
 ## v0.2.5 — 2026-12-11
 **Dados e feedback**
 - Igor (v0.2.4, médio, regras Lazer, posicionamento **manual**, ajuda ligada): 11×3, 3% de apertos perdidos em jogo (3/95), 22 correções da ajuda. É o 3º jogador a vencer o médio. Sinal forte de que o médio está fácil (n = 3 jogadores; só ajustar com mais dados).

@@ -17,7 +17,7 @@ addEventListener('resize', resize); resize();
 const X = (x) => OX + x * S, Y = (y) => FY - y * S;
 
 // ---------- estado ----------
-const VERSION = '0.2.5';
+const VERSION = '0.2.6';
 // Endpoint do Apps Script (planilha 'Futmesa — Telemetria'). Vazio = só WhatsApp.
 const TELEMETRY_URL = 'https://script.google.com/macros/s/AKfycbwEN2hNQIU2XuPmGCzB_abG3Uz8NGP7wCygPRqv4UTpv1XK7dgAC5Vhbd7qH5Uicw_5/exec';
 const settings = { lv: 'medio', ru: 'oficial', assist: true, help: true, nick: '' };
@@ -26,7 +26,8 @@ const LVN = { facil: 'fácil', medio: 'médio', dificil: 'difícil' };
 let g = null, bot = null, running = false, paused = true, mode = 'match';
 const keys = {}, btn = { L: false, R: false };
 let pressJ = false, pressC = false, pressA = false;
-let toastT = 0, aimShow = 0.6, fixT = 0, fixTxt = '';
+let toastT = 0, aimShow = 0.6, fixT = 0, fixTxt = '', moveFx = null, shake = 0;
+const MOVE_NAME = { bicicleta: 'BICICLETA!', peixinho: 'PEIXINHO!', chute: 'CHUTE FORTE!' };
 const store = { get(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} } };
 const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
@@ -99,7 +100,7 @@ addEventListener('keyup', (e) => { keys[e.key.toLowerCase()] = false; });
 function humanInput() {
   const left = btn.L || keys.arrowleft || keys.a, right = btn.R || keys.arrowright || keys.d;
   const dir = (right ? 1 : 0) - (left ? 1 : 0);
-  const inp = { assist: settings.help };
+  const inp = { assist: settings.help, moves: true };
   // setas sempre movem; no automático o boneco volta a se posicionar sozinho ao soltar
   inp.move = dir !== 0 ? dir : (settings.assist ? AI.assistMove(g, ME) : 0);
   // mira: segurando ▶ (rumo à rede) = curta; ◀ = fundo
@@ -135,12 +136,12 @@ function boot() {
 }
 function newGame() {
   boot(); mode = 'match';
-  const lazer = settings.ru === 'lazer';
-  g = F.createGame({ points: lazer ? 11 : 15, serveRule: lazer ? 'alt2' : 'winner', setsToWin: 1, timeScale: SPEED[settings.lv], seed: (Math.random() * 1e9) | 0, firstServer: ME });
+  const RU = { oficial: [15, 'winner'], lazer: [11, 'alt2'], rapido: [7, 'alt2'] }[settings.ru] || [15, 'winner'];
+  g = F.createGame({ points: RU[0], serveRule: RU[1], setsToWin: 1, timeScale: SPEED[settings.lv], seed: (Math.random() * 1e9) | 0, firstServer: ME });
   bot = AI.createBot(BOT, settings.lv, (Math.random() * 1e9) | 0);
   $('start').hidden = true; $('end').hidden = true; $('coach').hidden = true; $('skipBtn').hidden = true; $('hud').hidden = false;
   paused = false; running = true;
-  newTelemetry('match'); checkRotate();
+  newTelemetry('match'); checkRotate(); save();
   toast('Seu saque', 'Toque em Ataque para sacar');
 }
 $('goBtn').addEventListener('click', newGame);
@@ -237,7 +238,8 @@ function trainingTick(dt, batch) {
 // ---------- eventos da partida ----------
 function handleEvents(batch) {
   for (const e of batch) {
-    if (e.type === 'touch' && e.side === ME) { buzz(12); if (T) T.contacts[e.zone]++; }
+    if (e.type === 'touch' && e.side === ME) { buzz(e.move ? 40 : 12); if (T) { T.contacts[e.zone]++; if (e.move) { T.moves = T.moves || {}; T.moves[e.move] = (T.moves[e.move] || 0) + 1; } } }
+    if (e.type === 'touch' && e.move) { moveFx = { side: e.side, name: MOVE_NAME[e.move], t: 1 }; beep(e.move === 'bicicleta' ? 880 : 740, 0.12, 0.1, 'square'); shake = 0.25; }
     if (e.type === 'touch') beep(e.side === ME ? 520 : 440, 0.05, 0.07, 'triangle');
     const LIVE = { possession: 1, receive: 1, flight: 1 };
     if (e.type === 'swing' && e.side === ME && T) { if (LIVE[e.phase]) T.swings++; else T.idlePresses = (T.idlePresses || 0) + 1; }
@@ -256,7 +258,7 @@ function handleEvents(batch) {
       beep(mine ? 660 : 220, 0.18, 0.09, mine ? 'sine' : 'sawtooth');
       if (T && T.points.length < 120) T.points.push({ w: mine ? 1 : 0, r: e.reason, c: g.stats.crosses - crossesAt, d: +(g.t - pointStart).toFixed(1), s: serverAtStart === ME ? 1 : 0 });
       crossesAt = g.stats.crosses; pointStart = g.t;
-      if (T) T.score = [g.score[ME], g.score[BOT]];
+      if (T) { T.score = [g.score[ME], g.score[BOT]]; T.dur = Math.round(g.t); if (g.phase !== 'over' && !g.pending?.over) save(); }
     }
     if (e.type === 'set') {
       const win = e.winner === ME;
@@ -370,8 +372,21 @@ function drawAim() {
 }
 const ZY = { pe: 0.2, coxa: 0.68, peito: 1.16, cabeca: 1.7 };
 function drawPlayer(p, col, dark) {
+  const mv = p.move && p.flash > 0 ? p.move : null;
+  if (mv && mv !== 'chute') {
+    const prog = 1 - p.flash / 0.6, k = Math.sin(Math.PI * Math.min(1, prog * 1.2));
+    const ang = mv === 'bicicleta' ? -p.face * Math.PI * 0.85 * k : p.face * Math.PI * 0.45 * k;
+    const px = X(p.x), py = Y(p.y) - S * (mv === 'bicicleta' ? 0.92 : 0.5);
+    ctx.save(); ctx.translate(px, py); ctx.rotate(ang); ctx.translate(-px, -py);
+    drawBody(p, col, dark, Math.min(1, p.flash / 0.3));
+    ctx.restore();
+    return;
+  }
+  drawBody(p, col, dark, Math.min(1, p.flash / 0.3) * (mv === 'chute' ? 1.4 : 1));
+}
+function drawBody(p, col, dark, kick) {
   const x = X(p.x), fy = Y(p.y), u = S / 1;
-  const f = p.face, kick = p.flash > 0 ? p.flash / 0.3 : 0, z = p.lastZone;
+  const f = p.face, z = p.lastZone;
   // sombra
   ctx.fillStyle = 'rgba(0,0,0,.3)'; ctx.beginPath(); ctx.ellipse(x, FY + 2, u * 0.28, u * 0.05, 0, 0, Math.PI * 2); ctx.fill();
   const hipY = fy - u * 0.92, shY = fy - u * 1.45, headY = fy - u * 1.7;
@@ -453,6 +468,20 @@ function drawFix() {
   ctx.fillText('ajuda: ' + fixTxt, X(p.x), Y(2.15));
   ctx.globalAlpha = 1;
 }
+function drawMoveFx(dt) {
+  if (!moveFx || !g) return;
+  moveFx.t -= dt; if (moveFx.t <= 0) { moveFx = null; return; }
+  const p = g.players[moveFx.side], a = Math.min(1, moveFx.t * 2.5);
+  ctx.save(); ctx.globalAlpha = a; ctx.textAlign = 'center';
+  ctx.font = `800 ${Math.max(18, S * 0.3)}px Outfit, system-ui, sans-serif`;
+  ctx.lineWidth = 5; ctx.strokeStyle = '#1a1300'; ctx.fillStyle = moveFx.side === ME ? '#ffd23f' : '#ff9b5e';
+  const yy = Y(2.08) - (1 - moveFx.t) * 16;
+  ctx.strokeText(moveFx.name, X(p.x), yy); ctx.fillText(moveFx.name, X(p.x), yy);
+  // rastro da bola
+  const b = g.ball; ctx.strokeStyle = 'rgba(255,210,63,.55)'; ctx.lineWidth = C.R * S * 1.2; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(X(b.x), Y(b.y)); ctx.lineTo(X(b.x - b.vx * 0.08), Y(b.y - b.vy * 0.08)); ctx.stroke();
+  ctx.restore();
+}
 function drawTouches() {
   if (!g) return;
   let side = null, n = 0, min = 1;
@@ -473,7 +502,7 @@ function render() {
   drawAim();
   drawPlayer(g.players[BOT], '#ff7a2e', '#7a2e0b');
   drawPlayer(g.players[ME], '#3d8bff', '#13306b');
-  drawBall(); drawHint(); drawTouches(); drawFix();
+  drawBall(); drawHint(); drawTouches(); drawFix(); drawMoveFx(lastDt);
 }
 let idleT = 0;
 function drawIdle() {
@@ -488,7 +517,7 @@ function updateHud() {
 
 window.__futmesa = { get g() { return g; }, get T() { return T; }, get tr() { return tr; } };
 // ---------- laço ----------
-let last = performance.now();
+let last = performance.now(), lastDt = 0.016;
 function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
   if (g && running && !paused) {
@@ -501,7 +530,9 @@ function frame(now) {
   if (fixT > 0) fixT -= dt;
   if (toastT > 0) { toastT -= dt; if (toastT <= 0) $('toast').classList.remove('on'); }
   ctx.clearRect(0, 0, W, H);
-  render();
+  lastDt = dt;
+  if (shake > 0) { shake -= dt; ctx.save(); ctx.translate((Math.random() - 0.5) * 8 * shake / 0.25, (Math.random() - 0.5) * 8 * shake / 0.25); render(); ctx.restore(); }
+  else render();
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);

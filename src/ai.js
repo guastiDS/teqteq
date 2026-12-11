@@ -100,7 +100,7 @@ const FutmesaAI = (() => {
     const rand = F.rng(seed);
     let pressAt = null, lastPhase = null, lastTouches = -1, serveDelay = 1;
     return function think(g, dt) {
-      const inp = { move: assistMove(g, side), aim: 0.6, assist: true };
+      const inp = { move: assistMove(g, side), aim: 0.6, assist: true, moves: !!process.env.MOVES };
       const r = g.r;
       if (g.phase !== lastPhase) { lastPhase = g.phase; pressAt = null; lastTouches = -1; serveDelay = 0.6 + rand(); }
       if (g.phase === 'serve') { if (g.server === side) { serveDelay -= dt; if (serveDelay <= 0) inp.attack = true; } return inp; }

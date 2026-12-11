@@ -70,10 +70,10 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:16px/1
 <div class="ov" id="start">
   <div class="card startc">
     <div class="ca">
-      <h1>Fut<b>mesa</b> <small class="ver">v0.2.5 alpha</small></h1>
+      <h1>Fut<b>mesa</b> <small class="ver">v0.2.6 alpha</small></h1>
       <p>Devolva a bola sobre a mesa curva com pé, coxa, peito e cabeça, sem as mãos.</p>
       <div class="row"><label>Adversário</label><button class="opt" data-lv="facil">Fácil</button><button class="opt sel" data-lv="medio">Médio</button><button class="opt" data-lv="dificil">Difícil</button></div>
-      <div class="row"><label>Regras</label><button class="opt sel" data-ru="oficial">Oficial · 15</button><button class="opt" data-ru="lazer">Lazer · 11</button></div>
+      <div class="row"><label>Regras</label><button class="opt sel" data-ru="oficial">Oficial · 15</button><button class="opt" data-ru="lazer">Lazer · 11</button><button class="opt" data-ru="rapido">Rápido · 7</button></div>
       <div class="row"><label>Posicionamento</label><button class="opt sel" data-as="1">Automático</button><button class="opt" data-as="0">Manual</button></div>
       <div class="row"><label>Ajuda nas regras (corrige membro repetido, 3º toque e recepção do saque)</label><button class="opt sel" data-rh="1">Ligada</button><button class="opt" data-rh="0">Desligada · regra pura</button></div>
     </div>
@@ -88,7 +88,8 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:16px/1
         <li>Nunca o mesmo membro duas vezes seguidas: anel verde = toque válido, vermelho = proibido.</li>
         <li>◀ ▶ andam. No automático, ao soltar, o atleta volta a se posicionar sozinho. Segurar ◀ ou ▶ na hora do Ataque mira fundo ou curta. Teclado: setas, W pula, J toque, K ataque.</li>
         <li>Com a ajuda ligada, um toque que seria falta vira o toque válido mais próximo (ex.: peito no lugar de cabeça) e o aviso aparece acima do atleta.</li>
-        <li>Oficial: UFFB 2020/21, set de 15 e quem pontua saca. Lazer: set de 11, saque alterna a cada 2 pontos.</li>
+        <li>Golpes: <b>pule + Ataque</b> com a bola alta = bicicleta; <b>corra + Ataque</b> com a bola no peito = peixinho; <b>Ataque</b> com a bola baixa = chute forte. Mais rápidos, porém menos precisos.</li>
+        <li>Oficial: UFFB 2020/21, set de 15 e quem pontua saca. Lazer: set de 11. Rápido: set de 7. Nos dois, o saque alterna a cada 2 pontos.</li>
       </ul></details>
       <p class="priv">Este alpha registra as estatísticas de cada partida e seu feedback (com o apelido, se você puser) numa planilha do desenvolvedor, para melhorar o jogo.</p>
       <div class="rot">Gire o celular para jogar na horizontal.</div>
@@ -227,13 +228,27 @@ const FutmesaCore = (() => {
   }
 
   // ---------- Toques ----------
-  function attackVelocity(bx, by, side, aim, zone, rand) {
+  // Golpes especiais (modo realista): bola mais rápida/rasante, porém menos precisa
+  const MOVES = {
+    bicicleta: { part: 'pe', margin: 0.02, sig: 0.085, vx: 7.6 },
+    peixinho: { part: 'cabeca', margin: 0.04, sig: 0.075, vx: 7.0 },
+    chute: { part: 'pe', margin: 0.03, sig: 0.07, vx: 6.6 },
+  };
+  function attackVelocity(bx, by, side, aim, zone, rand, move) {
     const tx = -side * C.L * (0.2 + 0.6 * clamp(aim, 0, 1));
     const ty = tableY(tx) + C.R;
-    const margin = { cabeca: 0.1, peito: 0.18, coxa: 0.28, pe: 0.32 }[zone] ?? 0.3;
-    let ha = Math.max(by + 0.05, NET_TOP + C.R + margin);
+    const margin = move ? MOVES[move].margin : ({ cabeca: 0.1, peito: 0.18, coxa: 0.28, pe: 0.32 }[zone] ?? 0.3);
     let out = null;
-    for (let k = 0; k < 30; k++) {
+    if (move) { // tiro rasante: fixa a velocidade horizontal e acha o vy que cai no alvo, reduzindo até passar a rede
+      for (let sp = MOVES[move].vx; sp >= 4.5 && !out; sp -= 0.25) {
+        const vx = -side * sp, T = Math.abs(tx - bx) / sp;
+        const vy = (ty - by + 0.5 * C.G * T * T) / T;
+        const t0 = (0 - bx) / vx, y0 = by + vy * t0 - 0.5 * C.G * t0 * t0;
+        if (t0 > 0 && y0 > NET_TOP + C.R + MOVES[move].margin) out = { vx, vy };
+      }
+    }
+    let ha = Math.max(by + 0.05, NET_TOP + C.R + margin);
+    for (let k = 0; k < 30 && !(move && out); k++) {
       const vy0 = Math.sqrt(2 * C.G * Math.max(0.001, ha - by));
       const t1 = vy0 / C.G, t2 = Math.sqrt(2 * Math.max(0.001, ha - ty) / C.G), T = t1 + t2;
       const vx = (tx - bx) / T, t0 = (0 - bx) / vx;
@@ -242,7 +257,7 @@ const FutmesaCore = (() => {
       if (t0 < 0 || t0 > T || y0 > NET_TOP + C.R + 0.05) break;
       ha += 0.07;
     }
-    const sig = { pe: 0.05, coxa: 0.04, peito: 0.045, cabeca: 0.065 }[zone] ?? 0.05;
+    const sig = move ? MOVES[move].sig : ({ pe: 0.05, coxa: 0.04, peito: 0.045, cabeca: 0.065 }[zone] ?? 0.05);
     out.vx *= 1 + sig * rand.normal(); out.vy *= 1 + 0.6 * sig * rand.normal();
     return out;
   }
@@ -334,10 +349,10 @@ const FutmesaCore = (() => {
     }
   }
 
-  function onTouch(g, side, zone) {
+  function onTouch(g, side, zone, move) {
     const r = g.r;
     g.stats.touches++;
-    emit(g, { type: 'touch', side, zone });
+    emit(g, { type: 'touch', side, zone, move: move || null });
     if (g.phase === 'possession') {
       if (side !== r.owner) return fault(g, side, 'Tocou na bola do adversário');
       if (r.serveKick) return fault(g, side, 'Dois toques no saque');
@@ -456,7 +471,7 @@ const FutmesaCore = (() => {
     for (const s of [-1, 1]) {
       const p = g.players[s], inp = inputs[s] || {};
       if ((inp.control || inp.attack) && !p.swing) { p.swing = { type: inp.attack ? 'attack' : 'control', t: C.SWING_T, aim: inp.aim ?? 0.6 }; emit(g, { type: 'swing', side: s, kind: p.swing.type, phase: g.phase }); }
-      p.assist = !!inp.assist;
+      p.assist = !!inp.assist; p.moves = !!inp.moves;
       updatePlayer(g, p, inp, dt);
     }
     if (g.phase === 'serve') {
@@ -495,10 +510,18 @@ const FutmesaCore = (() => {
         if (fix.zone !== z || fix.kind !== kind) emit(g, { type: 'assistFix', side: s, from: z, to: fix.zone, kindFrom: kind, kindTo: fix.kind });
         zone = fix.zone; kind = fix.kind;
       }
-      const z0 = z; void z0;
-      p.swing = null; p.cd = C.CONTACT_CD; p.lastZone = zone; p.flash = 0.3;
-      const ok = onTouch(g, s, zone);
-      const v = kind === 'attack' ? attackVelocity(b.x, b.y, s, sw.aim, zone, g.rand) : controlVelocity(b, p, g.rand);
+      // golpe contextual: no ar + bola alta = bicicleta; correndo + bola no peito/coxa = peixinho; bola baixa = chute forte
+      let move = null;
+      if (kind === 'attack' && p.moves) {
+        if (p.y > 0.15 && (zone === 'cabeca' || zone === 'peito')) move = 'bicicleta';
+        else if (p.y <= 0.01 && Math.abs(p.vx) > 1.5 && (zone === 'peito' || zone === 'coxa')) move = 'peixinho';
+        else if (zone === 'pe') move = 'chute';
+        if (move && g.phase === 'possession' && g.r.owner === s && MOVES[move].part === g.r.lastPart && move !== 'chute') move = null;
+      }
+      const part = move ? MOVES[move].part : zone;
+      p.swing = null; p.cd = C.CONTACT_CD; p.lastZone = part; p.flash = move ? 0.6 : 0.3; p.move = move;
+      const ok = onTouch(g, s, part, move);
+      const v = kind === 'attack' ? attackVelocity(b.x, b.y, s, sw.aim, part, g.rand, move) : controlVelocity(b, p, g.rand);
       b.vx = v.vx; b.vy = v.vy; b._edgeHit = false;
       if (!ok) return;
     }
@@ -516,7 +539,7 @@ const FutmesaCore = (() => {
   }
   function stripActions(inputs) {
     const o = {};
-    for (const s of [-1, 1]) { const i = inputs[s] || {}; o[s] = { move: i.move, aim: i.aim, speed: i.speed, assist: i.assist }; }
+    for (const s of [-1, 1]) { const i = inputs[s] || {}; o[s] = { move: i.move, aim: i.aim, speed: i.speed, assist: i.assist, moves: i.moves }; }
     return o;
   }
 
@@ -649,7 +672,7 @@ const FutmesaAI = (() => {
     const rand = F.rng(seed);
     let pressAt = null, lastPhase = null, lastTouches = -1, serveDelay = 1;
     return function think(g, dt) {
-      const inp = { move: assistMove(g, side), aim: 0.6, assist: true };
+      const inp = { move: assistMove(g, side), aim: 0.6, assist: true, moves: !!process.env.MOVES };
       const r = g.r;
       if (g.phase !== lastPhase) { lastPhase = g.phase; pressAt = null; lastTouches = -1; serveDelay = 0.6 + rand(); }
       if (g.phase === 'serve') { if (g.server === side) { serveDelay -= dt; if (serveDelay <= 0) inp.attack = true; } return inp; }
@@ -698,7 +721,7 @@ addEventListener('resize', resize); resize();
 const X = (x) => OX + x * S, Y = (y) => FY - y * S;
 
 // ---------- estado ----------
-const VERSION = '0.2.5';
+const VERSION = '0.2.6';
 // Endpoint do Apps Script (planilha 'Futmesa — Telemetria'). Vazio = só WhatsApp.
 const TELEMETRY_URL = 'https://script.google.com/macros/s/AKfycbwEN2hNQIU2XuPmGCzB_abG3Uz8NGP7wCygPRqv4UTpv1XK7dgAC5Vhbd7qH5Uicw_5/exec';
 const settings = { lv: 'medio', ru: 'oficial', assist: true, help: true, nick: '' };
@@ -707,7 +730,8 @@ const LVN = { facil: 'fácil', medio: 'médio', dificil: 'difícil' };
 let g = null, bot = null, running = false, paused = true, mode = 'match';
 const keys = {}, btn = { L: false, R: false };
 let pressJ = false, pressC = false, pressA = false;
-let toastT = 0, aimShow = 0.6, fixT = 0, fixTxt = '';
+let toastT = 0, aimShow = 0.6, fixT = 0, fixTxt = '', moveFx = null, shake = 0;
+const MOVE_NAME = { bicicleta: 'BICICLETA!', peixinho: 'PEIXINHO!', chute: 'CHUTE FORTE!' };
 const store = { get(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} } };
 const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
@@ -780,7 +804,7 @@ addEventListener('keyup', (e) => { keys[e.key.toLowerCase()] = false; });
 function humanInput() {
   const left = btn.L || keys.arrowleft || keys.a, right = btn.R || keys.arrowright || keys.d;
   const dir = (right ? 1 : 0) - (left ? 1 : 0);
-  const inp = { assist: settings.help };
+  const inp = { assist: settings.help, moves: true };
   // setas sempre movem; no automático o boneco volta a se posicionar sozinho ao soltar
   inp.move = dir !== 0 ? dir : (settings.assist ? AI.assistMove(g, ME) : 0);
   // mira: segurando ▶ (rumo à rede) = curta; ◀ = fundo
@@ -816,12 +840,12 @@ function boot() {
 }
 function newGame() {
   boot(); mode = 'match';
-  const lazer = settings.ru === 'lazer';
-  g = F.createGame({ points: lazer ? 11 : 15, serveRule: lazer ? 'alt2' : 'winner', setsToWin: 1, timeScale: SPEED[settings.lv], seed: (Math.random() * 1e9) | 0, firstServer: ME });
+  const RU = { oficial: [15, 'winner'], lazer: [11, 'alt2'], rapido: [7, 'alt2'] }[settings.ru] || [15, 'winner'];
+  g = F.createGame({ points: RU[0], serveRule: RU[1], setsToWin: 1, timeScale: SPEED[settings.lv], seed: (Math.random() * 1e9) | 0, firstServer: ME });
   bot = AI.createBot(BOT, settings.lv, (Math.random() * 1e9) | 0);
   $('start').hidden = true; $('end').hidden = true; $('coach').hidden = true; $('skipBtn').hidden = true; $('hud').hidden = false;
   paused = false; running = true;
-  newTelemetry('match'); checkRotate();
+  newTelemetry('match'); checkRotate(); save();
   toast('Seu saque', 'Toque em Ataque para sacar');
 }
 $('goBtn').addEventListener('click', newGame);
@@ -918,7 +942,8 @@ function trainingTick(dt, batch) {
 // ---------- eventos da partida ----------
 function handleEvents(batch) {
   for (const e of batch) {
-    if (e.type === 'touch' && e.side === ME) { buzz(12); if (T) T.contacts[e.zone]++; }
+    if (e.type === 'touch' && e.side === ME) { buzz(e.move ? 40 : 12); if (T) { T.contacts[e.zone]++; if (e.move) { T.moves = T.moves || {}; T.moves[e.move] = (T.moves[e.move] || 0) + 1; } } }
+    if (e.type === 'touch' && e.move) { moveFx = { side: e.side, name: MOVE_NAME[e.move], t: 1 }; beep(e.move === 'bicicleta' ? 880 : 740, 0.12, 0.1, 'square'); shake = 0.25; }
     if (e.type === 'touch') beep(e.side === ME ? 520 : 440, 0.05, 0.07, 'triangle');
     const LIVE = { possession: 1, receive: 1, flight: 1 };
     if (e.type === 'swing' && e.side === ME && T) { if (LIVE[e.phase]) T.swings++; else T.idlePresses = (T.idlePresses || 0) + 1; }
@@ -937,7 +962,7 @@ function handleEvents(batch) {
       beep(mine ? 660 : 220, 0.18, 0.09, mine ? 'sine' : 'sawtooth');
       if (T && T.points.length < 120) T.points.push({ w: mine ? 1 : 0, r: e.reason, c: g.stats.crosses - crossesAt, d: +(g.t - pointStart).toFixed(1), s: serverAtStart === ME ? 1 : 0 });
       crossesAt = g.stats.crosses; pointStart = g.t;
-      if (T) T.score = [g.score[ME], g.score[BOT]];
+      if (T) { T.score = [g.score[ME], g.score[BOT]]; T.dur = Math.round(g.t); if (g.phase !== 'over' && !g.pending?.over) save(); }
     }
     if (e.type === 'set') {
       const win = e.winner === ME;
@@ -1051,8 +1076,21 @@ function drawAim() {
 }
 const ZY = { pe: 0.2, coxa: 0.68, peito: 1.16, cabeca: 1.7 };
 function drawPlayer(p, col, dark) {
+  const mv = p.move && p.flash > 0 ? p.move : null;
+  if (mv && mv !== 'chute') {
+    const prog = 1 - p.flash / 0.6, k = Math.sin(Math.PI * Math.min(1, prog * 1.2));
+    const ang = mv === 'bicicleta' ? -p.face * Math.PI * 0.85 * k : p.face * Math.PI * 0.45 * k;
+    const px = X(p.x), py = Y(p.y) - S * (mv === 'bicicleta' ? 0.92 : 0.5);
+    ctx.save(); ctx.translate(px, py); ctx.rotate(ang); ctx.translate(-px, -py);
+    drawBody(p, col, dark, Math.min(1, p.flash / 0.3));
+    ctx.restore();
+    return;
+  }
+  drawBody(p, col, dark, Math.min(1, p.flash / 0.3) * (mv === 'chute' ? 1.4 : 1));
+}
+function drawBody(p, col, dark, kick) {
   const x = X(p.x), fy = Y(p.y), u = S / 1;
-  const f = p.face, kick = p.flash > 0 ? p.flash / 0.3 : 0, z = p.lastZone;
+  const f = p.face, z = p.lastZone;
   // sombra
   ctx.fillStyle = 'rgba(0,0,0,.3)'; ctx.beginPath(); ctx.ellipse(x, FY + 2, u * 0.28, u * 0.05, 0, 0, Math.PI * 2); ctx.fill();
   const hipY = fy - u * 0.92, shY = fy - u * 1.45, headY = fy - u * 1.7;
@@ -1134,6 +1172,20 @@ function drawFix() {
   ctx.fillText('ajuda: ' + fixTxt, X(p.x), Y(2.15));
   ctx.globalAlpha = 1;
 }
+function drawMoveFx(dt) {
+  if (!moveFx || !g) return;
+  moveFx.t -= dt; if (moveFx.t <= 0) { moveFx = null; return; }
+  const p = g.players[moveFx.side], a = Math.min(1, moveFx.t * 2.5);
+  ctx.save(); ctx.globalAlpha = a; ctx.textAlign = 'center';
+  ctx.font = `800 ${Math.max(18, S * 0.3)}px Outfit, system-ui, sans-serif`;
+  ctx.lineWidth = 5; ctx.strokeStyle = '#1a1300'; ctx.fillStyle = moveFx.side === ME ? '#ffd23f' : '#ff9b5e';
+  const yy = Y(2.08) - (1 - moveFx.t) * 16;
+  ctx.strokeText(moveFx.name, X(p.x), yy); ctx.fillText(moveFx.name, X(p.x), yy);
+  // rastro da bola
+  const b = g.ball; ctx.strokeStyle = 'rgba(255,210,63,.55)'; ctx.lineWidth = C.R * S * 1.2; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(X(b.x), Y(b.y)); ctx.lineTo(X(b.x - b.vx * 0.08), Y(b.y - b.vy * 0.08)); ctx.stroke();
+  ctx.restore();
+}
 function drawTouches() {
   if (!g) return;
   let side = null, n = 0, min = 1;
@@ -1154,7 +1206,7 @@ function render() {
   drawAim();
   drawPlayer(g.players[BOT], '#ff7a2e', '#7a2e0b');
   drawPlayer(g.players[ME], '#3d8bff', '#13306b');
-  drawBall(); drawHint(); drawTouches(); drawFix();
+  drawBall(); drawHint(); drawTouches(); drawFix(); drawMoveFx(lastDt);
 }
 let idleT = 0;
 function drawIdle() {
@@ -1169,7 +1221,7 @@ function updateHud() {
 
 window.__futmesa = { get g() { return g; }, get T() { return T; }, get tr() { return tr; } };
 // ---------- laço ----------
-let last = performance.now();
+let last = performance.now(), lastDt = 0.016;
 function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
   if (g && running && !paused) {
@@ -1182,7 +1234,9 @@ function frame(now) {
   if (fixT > 0) fixT -= dt;
   if (toastT > 0) { toastT -= dt; if (toastT <= 0) $('toast').classList.remove('on'); }
   ctx.clearRect(0, 0, W, H);
-  render();
+  lastDt = dt;
+  if (shake > 0) { shake -= dt; ctx.save(); ctx.translate((Math.random() - 0.5) * 8 * shake / 0.25, (Math.random() - 0.5) * 8 * shake / 0.25); render(); ctx.restore(); }
+  else render();
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);

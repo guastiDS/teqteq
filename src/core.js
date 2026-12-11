@@ -98,13 +98,27 @@ const FutmesaCore = (() => {
   }
 
   // ---------- Toques ----------
-  function attackVelocity(bx, by, side, aim, zone, rand) {
+  // Golpes especiais (modo realista): bola mais rápida/rasante, porém menos precisa
+  const MOVES = {
+    bicicleta: { part: 'pe', margin: 0.02, sig: 0.085, vx: 7.6 },
+    peixinho: { part: 'cabeca', margin: 0.04, sig: 0.075, vx: 7.0 },
+    chute: { part: 'pe', margin: 0.03, sig: 0.07, vx: 6.6 },
+  };
+  function attackVelocity(bx, by, side, aim, zone, rand, move) {
     const tx = -side * C.L * (0.2 + 0.6 * clamp(aim, 0, 1));
     const ty = tableY(tx) + C.R;
-    const margin = { cabeca: 0.1, peito: 0.18, coxa: 0.28, pe: 0.32 }[zone] ?? 0.3;
-    let ha = Math.max(by + 0.05, NET_TOP + C.R + margin);
+    const margin = move ? MOVES[move].margin : ({ cabeca: 0.1, peito: 0.18, coxa: 0.28, pe: 0.32 }[zone] ?? 0.3);
     let out = null;
-    for (let k = 0; k < 30; k++) {
+    if (move) { // tiro rasante: fixa a velocidade horizontal e acha o vy que cai no alvo, reduzindo até passar a rede
+      for (let sp = MOVES[move].vx; sp >= 4.5 && !out; sp -= 0.25) {
+        const vx = -side * sp, T = Math.abs(tx - bx) / sp;
+        const vy = (ty - by + 0.5 * C.G * T * T) / T;
+        const t0 = (0 - bx) / vx, y0 = by + vy * t0 - 0.5 * C.G * t0 * t0;
+        if (t0 > 0 && y0 > NET_TOP + C.R + MOVES[move].margin) out = { vx, vy };
+      }
+    }
+    let ha = Math.max(by + 0.05, NET_TOP + C.R + margin);
+    for (let k = 0; k < 30 && !(move && out); k++) {
       const vy0 = Math.sqrt(2 * C.G * Math.max(0.001, ha - by));
       const t1 = vy0 / C.G, t2 = Math.sqrt(2 * Math.max(0.001, ha - ty) / C.G), T = t1 + t2;
       const vx = (tx - bx) / T, t0 = (0 - bx) / vx;
@@ -113,7 +127,7 @@ const FutmesaCore = (() => {
       if (t0 < 0 || t0 > T || y0 > NET_TOP + C.R + 0.05) break;
       ha += 0.07;
     }
-    const sig = { pe: 0.05, coxa: 0.04, peito: 0.045, cabeca: 0.065 }[zone] ?? 0.05;
+    const sig = move ? MOVES[move].sig : ({ pe: 0.05, coxa: 0.04, peito: 0.045, cabeca: 0.065 }[zone] ?? 0.05);
     out.vx *= 1 + sig * rand.normal(); out.vy *= 1 + 0.6 * sig * rand.normal();
     return out;
   }
@@ -205,10 +219,10 @@ const FutmesaCore = (() => {
     }
   }
 
-  function onTouch(g, side, zone) {
+  function onTouch(g, side, zone, move) {
     const r = g.r;
     g.stats.touches++;
-    emit(g, { type: 'touch', side, zone });
+    emit(g, { type: 'touch', side, zone, move: move || null });
     if (g.phase === 'possession') {
       if (side !== r.owner) return fault(g, side, 'Tocou na bola do adversário');
       if (r.serveKick) return fault(g, side, 'Dois toques no saque');
@@ -327,7 +341,7 @@ const FutmesaCore = (() => {
     for (const s of [-1, 1]) {
       const p = g.players[s], inp = inputs[s] || {};
       if ((inp.control || inp.attack) && !p.swing) { p.swing = { type: inp.attack ? 'attack' : 'control', t: C.SWING_T, aim: inp.aim ?? 0.6 }; emit(g, { type: 'swing', side: s, kind: p.swing.type, phase: g.phase }); }
-      p.assist = !!inp.assist;
+      p.assist = !!inp.assist; p.moves = !!inp.moves;
       updatePlayer(g, p, inp, dt);
     }
     if (g.phase === 'serve') {
@@ -366,10 +380,18 @@ const FutmesaCore = (() => {
         if (fix.zone !== z || fix.kind !== kind) emit(g, { type: 'assistFix', side: s, from: z, to: fix.zone, kindFrom: kind, kindTo: fix.kind });
         zone = fix.zone; kind = fix.kind;
       }
-      const z0 = z; void z0;
-      p.swing = null; p.cd = C.CONTACT_CD; p.lastZone = zone; p.flash = 0.3;
-      const ok = onTouch(g, s, zone);
-      const v = kind === 'attack' ? attackVelocity(b.x, b.y, s, sw.aim, zone, g.rand) : controlVelocity(b, p, g.rand);
+      // golpe contextual: no ar + bola alta = bicicleta; correndo + bola no peito/coxa = peixinho; bola baixa = chute forte
+      let move = null;
+      if (kind === 'attack' && p.moves) {
+        if (p.y > 0.15 && (zone === 'cabeca' || zone === 'peito')) move = 'bicicleta';
+        else if (p.y <= 0.01 && Math.abs(p.vx) > 1.5 && (zone === 'peito' || zone === 'coxa')) move = 'peixinho';
+        else if (zone === 'pe') move = 'chute';
+        if (move && g.phase === 'possession' && g.r.owner === s && MOVES[move].part === g.r.lastPart && move !== 'chute') move = null;
+      }
+      const part = move ? MOVES[move].part : zone;
+      p.swing = null; p.cd = C.CONTACT_CD; p.lastZone = part; p.flash = move ? 0.6 : 0.3; p.move = move;
+      const ok = onTouch(g, s, part, move);
+      const v = kind === 'attack' ? attackVelocity(b.x, b.y, s, sw.aim, part, g.rand, move) : controlVelocity(b, p, g.rand);
       b.vx = v.vx; b.vy = v.vy; b._edgeHit = false;
       if (!ok) return;
     }
@@ -387,7 +409,7 @@ const FutmesaCore = (() => {
   }
   function stripActions(inputs) {
     const o = {};
-    for (const s of [-1, 1]) { const i = inputs[s] || {}; o[s] = { move: i.move, aim: i.aim, speed: i.speed, assist: i.assist }; }
+    for (const s of [-1, 1]) { const i = inputs[s] || {}; o[s] = { move: i.move, aim: i.aim, speed: i.speed, assist: i.assist, moves: i.moves }; }
     return o;
   }
 
