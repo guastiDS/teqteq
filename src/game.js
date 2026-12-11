@@ -17,7 +17,7 @@ addEventListener('resize', resize); resize();
 const X = (x) => OX + x * S, Y = (y) => FY - y * S;
 
 // ---------- estado ----------
-const VERSION = '0.3.4';
+const VERSION = '0.3.5';
 const DEMO = /[?&]demo=1/.test(location.search); let demoBot = null;
 if (/[?&]clean=1/.test(location.search)) document.documentElement.classList.add('clean'); // captura de capa: sem HUD
 // Origem do link (?src=bola etc.) para separar grupos de jogadores na telemetria
@@ -470,25 +470,41 @@ function drawAim() {
 const ZY = { pe: 0.2, coxa: 0.68, peito: 1.16, cabeca: 1.7 };
 function drawPlayer(p, col, dark) {
   const mv = p.move && p.flash > 0 ? p.move : null;
-  if (mv && mv !== 'chute' && p.hit) {
+  if (mv === 'bicicleta' && p.hit) {
+    // bicicleta: o corpo gira para trás (cabeça em direção à rede), os pés sobem até a bola
+    // e o atleta cai de costas com a cabeça para o lado da rede (emenda com a pose "caído")
+    const prog = Math.min(1, 1 - p.flash / 0.6), f = p.face, ez = (t) => t * t * (3 - 2 * t);
+    const th = (prog < 0.5 ? 150 * ez(prog / 0.5) : 150 - 60 * ez((prog - 0.5) / 0.5)) * Math.PI / 180;
+    const ph = f * th, land = prog < 0.5 ? 0 : ez((prog - 0.5) / 0.5);
+    const lift = 0.35 * Math.sin(Math.PI * Math.min(1, prog / 0.75));
+    let hx = X(p.x + f * 0.92 * land), hy = Y((p.y + 0.92) * (1 - land) + 0.06 * land + lift * (1 - land));
+    // perto do contato, puxa o corpo para o pé encostar na bola
+    const kk = prog < 0.5 ? Math.sin(Math.PI * prog / 0.5) * 0.7 : 0, d = 0.92 * S;
+    const tipX = hx - d * Math.sin(ph), tipY = hy + d * Math.cos(ph);
+    const cx = Math.max(-0.5 * S, Math.min(0.5 * S, (X(p.hit.x) - tipX) * kk)), cy = Math.max(-0.5 * S, Math.min(0.5 * S, (Y(p.hit.y) - tipY) * kk));
+    hx += cx; hy += cy;
+    const pivX = X(p.x), pivY = Y(p.y + 0.92);
+    ctx.save(); ctx.translate(hx, hy); ctx.rotate(ph); ctx.translate(-pivX, -pivY);
+    drawBody(p, col, dark, Math.min(1, p.flash / 0.3));
+    ctx.restore();
+    return;
+  }
+  if (mv === 'peixinho' && p.hit) {
     const prog = 1 - p.flash / 0.6, k = Math.sin(Math.PI * Math.min(1, prog * 1.15));
-    const bike = mv === 'bicicleta';
-    const pivX = X(p.x), pivY = bike ? Y(p.y + 0.92) : Y(p.y);
-    const tipLen = (bike ? 0.92 : 1.7) * S, baseAng = bike ? Math.PI / 2 : -Math.PI / 2;
-    // bicicleta: o atleta vira de costas para a rede e cai para trás, mandando a bola por cima da cabeça
-    const hx = bike ? 2 * pivX - X(p.hit.x) : X(p.hit.x), hy = Y(p.hit.y);
+    const pivX = X(p.x), pivY = Y(p.y);
+    const tipLen = 1.7 * S, baseAng = -Math.PI / 2;
+    const hx = X(p.hit.x), hy = Y(p.hit.y);
     const want = Math.atan2(hy - pivY, hx - pivX);
     let rot = want - baseAng; while (rot > Math.PI) rot -= 2 * Math.PI; while (rot < -Math.PI) rot += 2 * Math.PI;
-    let tipX = pivX + Math.cos(want) * tipLen; const tipY = pivY + Math.sin(want) * tipLen;
-    if (bike) tipX = 2 * pivX - tipX;
-    const dx = (X(p.hit.x) - tipX) * k, dy = (hy - tipY) * k;
-    ctx.save(); ctx.translate(dx, dy); ctx.translate(pivX, pivY); if (bike) ctx.scale(-1, 1); ctx.rotate(rot * k); ctx.translate(-pivX, -pivY);
+    const tipX = pivX + Math.cos(want) * tipLen, tipY = pivY + Math.sin(want) * tipLen;
+    const dx = (hx - tipX) * k, dy = (hy - tipY) * k;
+    ctx.save(); ctx.translate(dx, dy); ctx.translate(pivX, pivY); ctx.rotate(rot * k); ctx.translate(-pivX, -pivY);
     drawBody(p, col, dark, Math.min(1, p.flash / 0.3));
     ctx.restore();
     return;
   }
   if (p.down > 0) { // caído no chão depois do golpe, levantando
-    const lie = Math.min(1, p.down / 0.35), back = p.lastMoveBike ? 1 : -1;
+    const lie = Math.min(1, p.down / 0.35), back = -1; // cai com a cabeça para o lado da rede (bicicleta: de costas; peixinho: de frente)
     const px = X(p.x), py = Y(0);
     ctx.save(); ctx.translate(px, py); ctx.rotate(-p.face * back * (Math.PI / 2) * lie); ctx.translate(-px, -py);
     drawBody(p, col, dark, 0); ctx.restore();

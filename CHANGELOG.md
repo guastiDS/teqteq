@@ -3,6 +3,16 @@
 Métricas do judge: `node src/sim.js 300 <esq> <dir>` (5 seeds × 60 pontos).
 "humano:σ" = humano sintético (posicionamento assistido + erro de timing ~N(0,σ) em segundos).
 
+## v0.3.5 — 2026-12-11
+**Primeira partida pelo itch.io** (Bernardo, `src=itch`, 7×2 no médio, 4 bicicletas, 262 XP): a telemetria pelo itch funcionou. Feedback: *"O jogador cai pro lado errado na bicicleta."*
+
+**Mudanças**
+- Bicicleta refeita: o corpo gira para trás com a cabeça indo em direção à rede e os pés subindo até a bola; depois cai de costas com a **cabeça para o lado da rede** e levanta. Antes, a animação espelhada terminava com a cabeça para o lado de fora.
+- Peixinho igual ao de antes (já caía para a frente, na direção da rede).
+- O número da camisa deixou de aparecer espelhado durante a bicicleta.
+
+**Teste:** bicicleta forçada em câmera lenta (0,12×), 16 quadros conferidos: subida, contato, queda de costas e levantada sem saltos de pose.
+
 ## v0.3.4 — 2026-12-11 (preparação para o itch.io)
 - Nome: **Futmesa: Rei da Mesa** (título da aba e subtítulo na tela inicial). "Teqball" fica só na descrição ("inspirado no teqball"), por ser marca da FITEQ.
 - Telemetria marca `src=itch` sozinha quando o jogo roda dentro do itch.io (domínios itch.io / itch.zone).
