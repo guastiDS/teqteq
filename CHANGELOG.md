@@ -22,6 +22,8 @@ Métricas do judge: `node src/sim.js 300 <esq> <dir>` (5 seeds × 60 pontos).
 - Teste de ponta a ponta: POST de uma partida de teste → linha gravada → linha apagada.
 - Backfill: as 4 partidas conhecidas entraram na planilha (sem a coluna `json`; os dados brutos estão em `data/`).
 - Errata: a partida 2×14 do Bernardo foi na v0.2 (não na v0.2.1).
+- **No ar em https://guastids.github.io/teqteq** (repo guastiDS/teqteq, GitHub Pages). Teste real no navegador: partida → linha na planilha em segundos; tela de fim confirma o registro automático e esconde o WhatsApp.
+- Versão gravada como "v0.2.5" (a planilha convertia "0.2.5" em número). Aba renomeada para `partidas`, cabeçalho congelado.
 
 **Judge**: bots médio × médio 53% esq., 4,8 passadas/ponto, 0 erros.
 
