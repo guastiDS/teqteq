@@ -75,7 +75,7 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:16px/1
       <p>Devolva a bola sobre a mesa curva com pé, coxa, peito e cabeça, sem as mãos.</p>
       <div class="row"><label>Adversário</label><button class="opt" data-lv="facil">Fácil</button><button class="opt sel" data-lv="medio">Médio</button><button class="opt" data-lv="dificil">Difícil</button></div>
       <div class="row"><label>Regras</label><button class="opt sel" data-ru="oficial">Oficial · 15</button><button class="opt" data-ru="lazer">Lazer · 11</button><button class="opt" data-ru="rapido">Rápido · 7</button></div>
-      <div class="row"><label>Posicionamento</label><button class="opt sel" data-as="1">Automático</button><button class="opt" data-as="0">Manual</button></div>
+      <div class="row"><label>Posicionamento</label><button class="opt sel" data-pos="assist">Assistido</button><button class="opt" data-pos="manual">Manual</button><button class="opt" data-pos="auto">Automático</button></div>
       <div class="row"><label>Ajuda nas regras (corrige membro repetido, 3º toque e recepção do saque)</label><button class="opt sel" data-rh="1">Ligada</button><button class="opt" data-rh="0">Desligada · regra pura</button></div>
     </div>
     <div class="cb">
@@ -92,7 +92,7 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:16px/1
         <li><b>Toque</b> levanta a bola para você; <b>Ataque</b> manda para o outro lado.</li>
         <li>A bola quica 1 vez no seu campo antes do 1º toque. De 1 a 3 toques por lado; na recepção do saque, mínimo 2.</li>
         <li>Nunca o mesmo membro duas vezes seguidas: anel verde = toque válido, vermelho = proibido.</li>
-        <li>◀ ▶ andam. No automático, ao soltar, o atleta volta a se posicionar sozinho. Segurar ◀ ou ▶ na hora do Ataque mira fundo ou curta. Teclado: setas, W pula, J toque, K ataque.</li>
+        <li>◀ ▶ andam. Assistido: você corre até a bola e o jogo faz o ajuste fino. Automático: o jogo leva você até a bola (bom para crianças). Segurar ◀ ou ▶ na hora do Ataque mira fundo ou curta. Teclado: setas, Espaço pula, J toque, K ataque.</li>
         <li>Com a ajuda ligada, um toque que seria falta vira o toque válido mais próximo (ex.: peito no lugar de cabeça) e o aviso aparece acima do atleta.</li>
         <li>Golpes: <b>pule + Ataque</b> com a bola alta = bicicleta; <b>corra + Ataque</b> com a bola no peito = peixinho; <b>Ataque</b> com a bola baixa = chute forte. Mais rápidos, porém menos precisos.</li>
         <li>Oficial: UFFB 2020/21, set de 15 e quem pontua saca. Lazer: set de 11. Rápido: set de 7. Nos dois, o saque alterna a cada 2 pontos.</li>
@@ -255,10 +255,10 @@ const FutmesaCore = (() => {
     }
     return true;
   }
-  function attackVelocity(bx, by, side, aim, zone, rand, move, q = 0.7) {
+  function attackVelocity(bx, by, side, aim, zone, rand, move, q = 0.7, lob = false) {
     const tx = -side * C.L * (0.2 + 0.6 * clamp(aim, 0, 1));
     const ty = tableY(tx) + C.R;
-    const margin = move ? MOVES[move].margin : ({ cabeca: 0.1, peito: 0.18, coxa: 0.28, pe: 0.32 }[zone] ?? 0.3);
+    const margin = (move ? MOVES[move].margin : ({ cabeca: 0.1, peito: 0.18, coxa: 0.28, pe: 0.32 }[zone] ?? 0.3)) + (lob ? 0.75 : 0);
     let out = null;
     let ha = 0;
     if (move) { // tiro rasante: fixa a velocidade horizontal e acha o vy que cai no alvo, reduzindo até passar a rede
@@ -273,7 +273,7 @@ const FutmesaCore = (() => {
     }
     ha = Math.max(by + 0.05, NET_TOP + C.R + margin);
     const flatOk = !!out;
-    if (!flatOk) { move = null; ha = Math.max(by + 0.05, NET_TOP + C.R + ({ cabeca: 0.1, peito: 0.18, coxa: 0.28, pe: 0.32 }[zone] ?? 0.3)); } // rasante impossível: vira ataque normal
+    if (!flatOk) { move = null; ha = Math.max(by + 0.05, NET_TOP + C.R + ({ cabeca: 0.1, peito: 0.18, coxa: 0.28, pe: 0.32 }[zone] ?? 0.3) + (lob ? 0.75 : 0)); } // rasante impossível: vira ataque normal
     for (let k = 0; k < 30 && !flatOk; k++) {
       const vy0 = Math.sqrt(2 * C.G * Math.max(0.001, ha - by));
       const t1 = vy0 / C.G, t2 = Math.sqrt(2 * Math.max(0.001, ha - ty) / C.G), T = t1 + t2;
@@ -524,7 +524,7 @@ const FutmesaCore = (() => {
     g.t += dt; g.phaseT += dt;
     for (const s of [-1, 1]) {
       const p = g.players[s], inp = inputs[s] || {};
-      if ((inp.control || inp.attack) && !p.swing) { p.swing = { type: inp.attack ? 'attack' : 'control', t: C.SWING_T, aim: inp.aim ?? 0.6 }; emit(g, { type: 'swing', side: s, kind: p.swing.type, phase: g.phase }); }
+      if ((inp.control || inp.attack) && !p.swing) { p.swing = { type: inp.attack ? 'attack' : 'control', t: C.SWING_T, aim: inp.aim ?? 0.6, lob: !!inp.lob }; emit(g, { type: 'swing', side: s, kind: p.swing.type, phase: g.phase }); }
       p.assist = !!inp.assist; p.moves = !!inp.moves;
       updatePlayer(g, p, inp, dt);
     }
@@ -574,7 +574,8 @@ const FutmesaCore = (() => {
       }
       const q = contactQuality(p, b, zone);
       let part = move ? MOVES[move].part : zone;
-      const v = kind === 'attack' ? attackVelocity(b.x, b.y, s, sw.aim, part, g.rand, move, q) : controlVelocity(b, p, g.rand);
+      const v = kind === 'attack' ? attackVelocity(b.x, b.y, s, sw.aim, part, g.rand, sw.lob ? null : move, q, sw.lob) : controlVelocity(b, p, g.rand);
+      if (sw.lob) move = null;
       if (move && !v.move) { move = null; part = zone; } // golpe impossível daqui: toque normal com o membro real
       p.swing = null; p.cd = C.CONTACT_CD; p.lastZone = part; p.flash = move ? 0.6 : 0.3; p.move = move;
       p.hit = { x: b.x, y: b.y, q };
@@ -596,7 +597,7 @@ const FutmesaCore = (() => {
   }
   function stripActions(inputs) {
     const o = {};
-    for (const s of [-1, 1]) { const i = inputs[s] || {}; o[s] = { move: i.move, aim: i.aim, speed: i.speed, assist: i.assist, moves: i.moves }; }
+    for (const s of [-1, 1]) { const i = inputs[s] || {}; o[s] = { move: i.move, aim: i.aim, speed: i.speed, assist: i.assist, moves: i.moves, lob: i.lob }; }
     return o;
   }
 
@@ -632,9 +633,9 @@ const FutmesaAI = (() => {
   const F = (typeof FutmesaCore !== 'undefined') ? FutmesaCore : require('./core.js');
   const { C } = F;
   const LEVELS = {
-    facil: { react: 0.22, speed: 0.8, err: 0.2, aggr: 0.2, aimNoise: 0.5, miss: 0.16 },
-    medio: { react: 0.16, speed: 0.86, err: 0.18, aggr: 0.4, aimNoise: 0.3, miss: 0.11 },
-    dificil: { react: 0.1, speed: 0.93, err: 0.12, aggr: 0.6, aimNoise: 0.18, miss: 0.06 },
+    facil: { react: 0.2, speed: 0.82, err: 0.17, aggr: 0.22, aimNoise: 0.45, miss: 0.12, mix: { normal: 0.8, deep: 0.1, short: 0.1 } },
+    medio: { react: 0.16, speed: 0.86, err: 0.18, aggr: 0.4, aimNoise: 0.3, miss: 0.11, mix: { normal: 0.5, deep: 0.15, short: 0.15, lob: 0.1, power: 0.1 } },
+    dificil: { react: 0.1, speed: 0.93, err: 0.12, aggr: 0.6, aimNoise: 0.18, miss: 0.06, mix: { normal: 0.3, smart: 0.3, lob: 0.1, power: 0.3 } },
   };
   const ZONE_MID = { pe: 0.28, coxa: 0.68, peito: 1.16, cabeca: 1.68 };
 
@@ -670,12 +671,15 @@ const FutmesaAI = (() => {
   }
 
   // Assistência: devolve só o movimento horizontal.
+  function assistTarget(g, side, prefs = ['peito', 'coxa', 'cabeca', 'pe']) {
+    if (g.phase === 'serve' || g.phase === 'dead' || g.phase === 'idle') return null; // não puxa o jogador fora do lance
+    const plan = planContact(g, side, g.r.owner === side ? g.r.lastPart : null, prefs);
+    return plan ? plan.x : null; // sem bola para buscar: fica onde o jogador deixou
+  }
   function assistMove(g, side, prefs = ['peito', 'coxa', 'cabeca', 'pe']) {
     const p = g.players[side];
-    if (g.phase === 'serve' || g.phase === 'dead' || g.phase === 'idle') return 0; // não puxa o jogador fora do lance
-    const plan = planContact(g, side, g.r.owner === side ? g.r.lastPart : null, prefs);
-    if (!plan) return 0; // sem bola para buscar: fica onde o jogador deixou
-    const tx = plan.x;
+    const tx = assistTarget(g, side, prefs);
+    if (tx === null) return 0;
     const d = tx - p.x;
     return Math.abs(d) < 0.04 ? 0 : Math.max(-1, Math.min(1, d * 4));
   }
@@ -718,7 +722,17 @@ const FutmesaAI = (() => {
       else if (z === 'pe' && next < 3) attack = rand() < 0.5;
       else attack = (z === 'cabeca' || z === 'peito') ? rand() < L.aggr + 0.2 : rand() < L.aggr;
       if (isReturnOfServe && next < 2) attack = false;
-      if (attack) { inp.attack = true; inp.aim = clamp01(0.6 + L.aimNoise * rand.normal()); }
+      if (attack) {
+        inp.attack = true;
+        // repertório: escolhe o tipo de bola para variar a recepção do adversário
+        const mix = L.mix || { normal: 1 }; let u = rand(), shot = 'normal';
+        for (const [k, w] of Object.entries(mix)) { if ((u -= w) < 0) { shot = k; break; } }
+        const opp = g.players[-side], oppNear = Math.abs(opp.x) - C.L < 0.9;
+        inp.aim = shot === 'deep' ? 0.92 + 0.06 * rand() : shot === 'short' ? 0.03 + 0.08 * rand()
+          : shot === 'smart' ? (oppNear ? 0.93 : 0.05) : clamp01(0.6 + L.aimNoise * rand.normal());
+        if (shot === 'lob') inp.lob = true;
+        if (shot === 'power') inp.moves = true;
+      }
       else inp.control = true;
       decided = null;
       return inp;
@@ -757,7 +771,7 @@ const FutmesaAI = (() => {
       return inp;
     };
   }
-  return { createBot, createHumanProxy, assistMove, planContact, LEVELS };
+  return { createBot, createHumanProxy, assistMove, assistTarget, planContact, LEVELS };
 })();
 if (typeof module !== 'undefined') module.exports = FutmesaAI;
 </script>
@@ -780,10 +794,12 @@ addEventListener('resize', resize); resize();
 const X = (x) => OX + x * S, Y = (y) => FY - y * S;
 
 // ---------- estado ----------
-const VERSION = '0.2.9';
+const VERSION = '0.3';
+// Origem do link (?src=bola etc.) para separar grupos de jogadores na telemetria
+const SRC = ((() => { try { return new URLSearchParams(location.search).get('src') || ''; } catch (e) { return ''; } })()).replace(/[^\w-]/g, '').slice(0, 24);
 // Endpoint do Apps Script (planilha 'Futmesa — Telemetria'). Vazio = só WhatsApp.
 const TELEMETRY_URL = 'https://script.google.com/macros/s/AKfycbwEN2hNQIU2XuPmGCzB_abG3Uz8NGP7wCygPRqv4UTpv1XK7dgAC5Vhbd7qH5Uicw_5/exec';
-const settings = { lv: 'medio', ru: 'oficial', assist: true, help: true, nick: '' };
+const settings = { lv: 'medio', ru: 'oficial', pos: 'assist', help: true, nick: '' };
 const SPEED = { facil: 0.7, medio: 0.76, dificil: 0.82 };
 const LVN = { facil: 'fácil', medio: 'médio', dificil: 'difícil' };
 let g = null, bot = null, running = false, paused = true, mode = 'match';
@@ -832,7 +848,7 @@ function save(beacon) {
 }
 function newTelemetry(kind) {
   T = { v: VERSION, id: uid(), pid, nick: settings.nick || '', mode: kind, ts: new Date().toISOString(),
-    lv: settings.lv, rules: settings.ru, assist: settings.assist, help: settings.help, device: (matchMedia('(pointer:coarse)').matches ? 'touch' : 'mouse') + ' ' + innerWidth + 'x' + innerHeight,
+    lv: settings.lv, rules: settings.ru, assist: settings.pos, help: settings.help, src: SRC, device: (matchMedia('(pointer:coarse)').matches ? 'touch' : 'mouse') + ' ' + innerWidth + 'x' + innerHeight + (SRC ? ' src=' + SRC : ''),
     status: 'playing', dur: 0, score: [0, 0], won: null, points: [], swings: 0, whiffs: 0, whiffLog: [], fixes: 0, fixLog: {}, contacts: { pe: 0, coxa: 0, peito: 0, cabeca: 0 },
     myFaults: {}, train: kind === 'training' ? { steps: [], done: false } : undefined, fb: null };
   pointStart = 0; crossesAt = 0; serverAtStart = ME;
@@ -864,8 +880,13 @@ function humanInput() {
   const left = btn.L || keys.arrowleft || keys.a, right = btn.R || keys.arrowright || keys.d;
   const dir = (right ? 1 : 0) - (left ? 1 : 0);
   const inp = { assist: settings.help, moves: true };
-  // setas sempre movem; no automático o boneco volta a se posicionar sozinho ao soltar
-  inp.move = dir !== 0 ? dir : (settings.assist ? AI.assistMove(g, ME) : 0);
+  // Posicionamento: manual = só o jogador; assistido = o jogador corre, o jogo faz o ajuste fino (até 0,7 m); automático = o jogo leva até a bola
+  if (dir !== 0) inp.move = dir;
+  else if (settings.pos === 'auto') inp.move = AI.assistMove(g, ME);
+  else if (settings.pos === 'assist') {
+    const tx = AI.assistTarget(g, ME), d = tx === null ? 0 : tx - g.players[ME].x;
+    inp.move = tx !== null && Math.abs(d) < 0.7 && Math.abs(d) > 0.04 ? Math.max(-0.8, Math.min(0.8, d * 3)) : 0;
+  } else inp.move = 0;
   // mira: segurando ▶ (rumo à rede) = curta; ◀ = fundo
   inp.aim = dir > 0 ? 0.08 : dir < 0 ? 0.95 : 0.6;
   aimShow = inp.aim;
@@ -892,9 +913,11 @@ function pick(attr, key, conv) {
     b.classList.add('sel'); settings[key] = conv(b.dataset[attr]);
   }));
 }
-pick('lv', 'lv', String); pick('ru', 'ru', String); pick('as', 'assist', (v) => v === '1'); pick('rh', 'help', (v) => v === '1');
+pick('lv', 'lv', String); pick('ru', 'ru', String); pick('pos', 'pos', String); pick('rh', 'help', (v) => v === '1');
 Object.assign(settings, store.get('futmesa-settings', {}));
-for (const [a, v] of [['lv', settings.lv], ['ru', settings.ru], ['as', settings.assist ? '1' : '0'], ['rh', settings.help ? '1' : '0']])
+if (!settings.pos || !store.get('futmesa-v03', false)) { settings.pos = 'assist'; store.set('futmesa-v03', true); } // v0.3: assistido vira o padrão para todos
+delete settings.assist;
+for (const [a, v] of [['lv', settings.lv], ['ru', settings.ru], ['pos', settings.pos], ['rh', settings.help ? '1' : '0']])
   document.querySelectorAll(`[data-${a}]`).forEach((b) => b.classList.toggle('sel', b.dataset[a] === v));
 $('nick').value = settings.nick || '';
 if (store.get('futmesa-trained', false)) $('firstTip').hidden = true;
@@ -1135,7 +1158,7 @@ function drawTable() {
   ctx.fillStyle = '#e8f3ff'; ctx.fillRect(X(0) - S * 0.035, Y(F.NET_TOP) - 2, S * 0.07, 4);
 }
 function drawAim() {
-  if (!g || !settings.assist) return;
+  if (!g) return;
   const myBall = (g.phase === 'possession' && g.r.owner === ME) || (g.phase === 'receive' && g.r.toPlay === ME) || (g.phase === 'serve' && g.server === ME);
   if (!myBall) return;
   const tx = C.L * (0.2 + 0.6 * aimShow);

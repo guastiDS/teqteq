@@ -113,10 +113,10 @@ const FutmesaCore = (() => {
     }
     return true;
   }
-  function attackVelocity(bx, by, side, aim, zone, rand, move, q = 0.7) {
+  function attackVelocity(bx, by, side, aim, zone, rand, move, q = 0.7, lob = false) {
     const tx = -side * C.L * (0.2 + 0.6 * clamp(aim, 0, 1));
     const ty = tableY(tx) + C.R;
-    const margin = move ? MOVES[move].margin : ({ cabeca: 0.1, peito: 0.18, coxa: 0.28, pe: 0.32 }[zone] ?? 0.3);
+    const margin = (move ? MOVES[move].margin : ({ cabeca: 0.1, peito: 0.18, coxa: 0.28, pe: 0.32 }[zone] ?? 0.3)) + (lob ? 0.75 : 0);
     let out = null;
     let ha = 0;
     if (move) { // tiro rasante: fixa a velocidade horizontal e acha o vy que cai no alvo, reduzindo até passar a rede
@@ -131,7 +131,7 @@ const FutmesaCore = (() => {
     }
     ha = Math.max(by + 0.05, NET_TOP + C.R + margin);
     const flatOk = !!out;
-    if (!flatOk) { move = null; ha = Math.max(by + 0.05, NET_TOP + C.R + ({ cabeca: 0.1, peito: 0.18, coxa: 0.28, pe: 0.32 }[zone] ?? 0.3)); } // rasante impossível: vira ataque normal
+    if (!flatOk) { move = null; ha = Math.max(by + 0.05, NET_TOP + C.R + ({ cabeca: 0.1, peito: 0.18, coxa: 0.28, pe: 0.32 }[zone] ?? 0.3) + (lob ? 0.75 : 0)); } // rasante impossível: vira ataque normal
     for (let k = 0; k < 30 && !flatOk; k++) {
       const vy0 = Math.sqrt(2 * C.G * Math.max(0.001, ha - by));
       const t1 = vy0 / C.G, t2 = Math.sqrt(2 * Math.max(0.001, ha - ty) / C.G), T = t1 + t2;
@@ -382,7 +382,7 @@ const FutmesaCore = (() => {
     g.t += dt; g.phaseT += dt;
     for (const s of [-1, 1]) {
       const p = g.players[s], inp = inputs[s] || {};
-      if ((inp.control || inp.attack) && !p.swing) { p.swing = { type: inp.attack ? 'attack' : 'control', t: C.SWING_T, aim: inp.aim ?? 0.6 }; emit(g, { type: 'swing', side: s, kind: p.swing.type, phase: g.phase }); }
+      if ((inp.control || inp.attack) && !p.swing) { p.swing = { type: inp.attack ? 'attack' : 'control', t: C.SWING_T, aim: inp.aim ?? 0.6, lob: !!inp.lob }; emit(g, { type: 'swing', side: s, kind: p.swing.type, phase: g.phase }); }
       p.assist = !!inp.assist; p.moves = !!inp.moves;
       updatePlayer(g, p, inp, dt);
     }
@@ -432,7 +432,8 @@ const FutmesaCore = (() => {
       }
       const q = contactQuality(p, b, zone);
       let part = move ? MOVES[move].part : zone;
-      const v = kind === 'attack' ? attackVelocity(b.x, b.y, s, sw.aim, part, g.rand, move, q) : controlVelocity(b, p, g.rand);
+      const v = kind === 'attack' ? attackVelocity(b.x, b.y, s, sw.aim, part, g.rand, sw.lob ? null : move, q, sw.lob) : controlVelocity(b, p, g.rand);
+      if (sw.lob) move = null;
       if (move && !v.move) { move = null; part = zone; } // golpe impossível daqui: toque normal com o membro real
       p.swing = null; p.cd = C.CONTACT_CD; p.lastZone = part; p.flash = move ? 0.6 : 0.3; p.move = move;
       p.hit = { x: b.x, y: b.y, q };
@@ -454,7 +455,7 @@ const FutmesaCore = (() => {
   }
   function stripActions(inputs) {
     const o = {};
-    for (const s of [-1, 1]) { const i = inputs[s] || {}; o[s] = { move: i.move, aim: i.aim, speed: i.speed, assist: i.assist, moves: i.moves }; }
+    for (const s of [-1, 1]) { const i = inputs[s] || {}; o[s] = { move: i.move, aim: i.aim, speed: i.speed, assist: i.assist, moves: i.moves, lob: i.lob }; }
     return o;
   }
 

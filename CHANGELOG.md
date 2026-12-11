@@ -3,6 +3,24 @@
 Métricas do judge: `node src/sim.js 300 <esq> <dir>` (5 seeds × 60 pontos).
 "humano:σ" = humano sintético (posicionamento assistido + erro de timing ~N(0,σ) em segundos).
 
+## v0.3 — 2026-12-11 (beta — candidata a MVP)
+**Motivado por:** dois jogadores independentes usaram "monótono" (Rodrigo: "monótono para receber e movimentar o boneco"; amigo do exploit do saque). Nos dados, o modo automático corrigia cerca de 30% dos toques e andava pelo jogador; o único que jogou no manual (Igor) foi o mais preciso (3% de apertos perdidos).
+
+**Mudanças**
+- **Posicionamento "Assistido" (novo padrão, aplicado a todos uma vez):** o jogador corre até a bola, e o jogo só faz o ajuste fino quando ele está a até 0,7 m do ponto ideal. "Automático" continua como opção (crianças/iniciantes), e "Manual" é o controle puro.
+- **Bot com repertório:** escolhe o tipo de bola a cada ataque.
+  - fácil: normal 80%, funda 10%, curta 10%.
+  - médio: normal 50%, funda 15%, curta 15%, lob 10%, golpe 10%.
+  - difícil: normal 30%, inteligente 30% (funda se o adversário está perto da mesa, curta se está longe), lob 10%, golpe 30%.
+  - Lob = arco 0,75 m mais alto e lento. Golpe = bicicleta, peixinho ou chute forte quando o contexto permite.
+- **Fácil mais forte:** miss 0,16 → 0,12; err 0,20 → 0,17.
+- **Origem do link:** `?src=nome` no endereço (ex.: `?src=bola`) entra na telemetria (campo `src` e coluna device), para separar grupos de testadores do público geral.
+- Marcador de mira aparece em todos os modos de posicionamento.
+
+**Judge**
+- Bots médio × médio: 44% esq., 4,7 passadas por ponto, 0 erros. Com o repertório, "bola fora" foi para 9,3% (antes 7,5%).
+- O humano sintético está saturado (vence 92/87/73%) e não serve mais para calibrar. A calibração da v0.3 virá das partidas reais (meta: 20–30 partidas).
+
 ## v0.2.9 — 2026-12-11 (hotfix)
 **Exploit relatado por um amigo:** "afastava o boneco e sacava com o botão de ataque: fiz 3–4 aces".
 

@@ -17,10 +17,12 @@ addEventListener('resize', resize); resize();
 const X = (x) => OX + x * S, Y = (y) => FY - y * S;
 
 // ---------- estado ----------
-const VERSION = '0.2.9';
+const VERSION = '0.3';
+// Origem do link (?src=bola etc.) para separar grupos de jogadores na telemetria
+const SRC = ((() => { try { return new URLSearchParams(location.search).get('src') || ''; } catch (e) { return ''; } })()).replace(/[^\w-]/g, '').slice(0, 24);
 // Endpoint do Apps Script (planilha 'Futmesa — Telemetria'). Vazio = só WhatsApp.
 const TELEMETRY_URL = 'https://script.google.com/macros/s/AKfycbwEN2hNQIU2XuPmGCzB_abG3Uz8NGP7wCygPRqv4UTpv1XK7dgAC5Vhbd7qH5Uicw_5/exec';
-const settings = { lv: 'medio', ru: 'oficial', assist: true, help: true, nick: '' };
+const settings = { lv: 'medio', ru: 'oficial', pos: 'assist', help: true, nick: '' };
 const SPEED = { facil: 0.7, medio: 0.76, dificil: 0.82 };
 const LVN = { facil: 'fácil', medio: 'médio', dificil: 'difícil' };
 let g = null, bot = null, running = false, paused = true, mode = 'match';
@@ -69,7 +71,7 @@ function save(beacon) {
 }
 function newTelemetry(kind) {
   T = { v: VERSION, id: uid(), pid, nick: settings.nick || '', mode: kind, ts: new Date().toISOString(),
-    lv: settings.lv, rules: settings.ru, assist: settings.assist, help: settings.help, device: (matchMedia('(pointer:coarse)').matches ? 'touch' : 'mouse') + ' ' + innerWidth + 'x' + innerHeight,
+    lv: settings.lv, rules: settings.ru, assist: settings.pos, help: settings.help, src: SRC, device: (matchMedia('(pointer:coarse)').matches ? 'touch' : 'mouse') + ' ' + innerWidth + 'x' + innerHeight + (SRC ? ' src=' + SRC : ''),
     status: 'playing', dur: 0, score: [0, 0], won: null, points: [], swings: 0, whiffs: 0, whiffLog: [], fixes: 0, fixLog: {}, contacts: { pe: 0, coxa: 0, peito: 0, cabeca: 0 },
     myFaults: {}, train: kind === 'training' ? { steps: [], done: false } : undefined, fb: null };
   pointStart = 0; crossesAt = 0; serverAtStart = ME;
@@ -101,8 +103,13 @@ function humanInput() {
   const left = btn.L || keys.arrowleft || keys.a, right = btn.R || keys.arrowright || keys.d;
   const dir = (right ? 1 : 0) - (left ? 1 : 0);
   const inp = { assist: settings.help, moves: true };
-  // setas sempre movem; no automático o boneco volta a se posicionar sozinho ao soltar
-  inp.move = dir !== 0 ? dir : (settings.assist ? AI.assistMove(g, ME) : 0);
+  // Posicionamento: manual = só o jogador; assistido = o jogador corre, o jogo faz o ajuste fino (até 0,7 m); automático = o jogo leva até a bola
+  if (dir !== 0) inp.move = dir;
+  else if (settings.pos === 'auto') inp.move = AI.assistMove(g, ME);
+  else if (settings.pos === 'assist') {
+    const tx = AI.assistTarget(g, ME), d = tx === null ? 0 : tx - g.players[ME].x;
+    inp.move = tx !== null && Math.abs(d) < 0.7 && Math.abs(d) > 0.04 ? Math.max(-0.8, Math.min(0.8, d * 3)) : 0;
+  } else inp.move = 0;
   // mira: segurando ▶ (rumo à rede) = curta; ◀ = fundo
   inp.aim = dir > 0 ? 0.08 : dir < 0 ? 0.95 : 0.6;
   aimShow = inp.aim;
@@ -129,9 +136,11 @@ function pick(attr, key, conv) {
     b.classList.add('sel'); settings[key] = conv(b.dataset[attr]);
   }));
 }
-pick('lv', 'lv', String); pick('ru', 'ru', String); pick('as', 'assist', (v) => v === '1'); pick('rh', 'help', (v) => v === '1');
+pick('lv', 'lv', String); pick('ru', 'ru', String); pick('pos', 'pos', String); pick('rh', 'help', (v) => v === '1');
 Object.assign(settings, store.get('futmesa-settings', {}));
-for (const [a, v] of [['lv', settings.lv], ['ru', settings.ru], ['as', settings.assist ? '1' : '0'], ['rh', settings.help ? '1' : '0']])
+if (!settings.pos || !store.get('futmesa-v03', false)) { settings.pos = 'assist'; store.set('futmesa-v03', true); } // v0.3: assistido vira o padrão para todos
+delete settings.assist;
+for (const [a, v] of [['lv', settings.lv], ['ru', settings.ru], ['pos', settings.pos], ['rh', settings.help ? '1' : '0']])
   document.querySelectorAll(`[data-${a}]`).forEach((b) => b.classList.toggle('sel', b.dataset[a] === v));
 $('nick').value = settings.nick || '';
 if (store.get('futmesa-trained', false)) $('firstTip').hidden = true;
@@ -372,7 +381,7 @@ function drawTable() {
   ctx.fillStyle = '#e8f3ff'; ctx.fillRect(X(0) - S * 0.035, Y(F.NET_TOP) - 2, S * 0.07, 4);
 }
 function drawAim() {
-  if (!g || !settings.assist) return;
+  if (!g) return;
   const myBall = (g.phase === 'possession' && g.r.owner === ME) || (g.phase === 'receive' && g.r.toPlay === ME) || (g.phase === 'serve' && g.server === ME);
   if (!myBall) return;
   const tx = C.L * (0.2 + 0.6 * aimShow);

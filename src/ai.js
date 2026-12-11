@@ -3,9 +3,9 @@ const FutmesaAI = (() => {
   const F = (typeof FutmesaCore !== 'undefined') ? FutmesaCore : require('./core.js');
   const { C } = F;
   const LEVELS = {
-    facil: { react: 0.22, speed: 0.8, err: 0.2, aggr: 0.2, aimNoise: 0.5, miss: 0.16 },
-    medio: { react: 0.16, speed: 0.86, err: 0.18, aggr: 0.4, aimNoise: 0.3, miss: 0.11 },
-    dificil: { react: 0.1, speed: 0.93, err: 0.12, aggr: 0.6, aimNoise: 0.18, miss: 0.06 },
+    facil: { react: 0.2, speed: 0.82, err: 0.17, aggr: 0.22, aimNoise: 0.45, miss: 0.12, mix: { normal: 0.8, deep: 0.1, short: 0.1 } },
+    medio: { react: 0.16, speed: 0.86, err: 0.18, aggr: 0.4, aimNoise: 0.3, miss: 0.11, mix: { normal: 0.5, deep: 0.15, short: 0.15, lob: 0.1, power: 0.1 } },
+    dificil: { react: 0.1, speed: 0.93, err: 0.12, aggr: 0.6, aimNoise: 0.18, miss: 0.06, mix: { normal: 0.3, smart: 0.3, lob: 0.1, power: 0.3 } },
   };
   const ZONE_MID = { pe: 0.28, coxa: 0.68, peito: 1.16, cabeca: 1.68 };
 
@@ -41,12 +41,15 @@ const FutmesaAI = (() => {
   }
 
   // Assistência: devolve só o movimento horizontal.
+  function assistTarget(g, side, prefs = ['peito', 'coxa', 'cabeca', 'pe']) {
+    if (g.phase === 'serve' || g.phase === 'dead' || g.phase === 'idle') return null; // não puxa o jogador fora do lance
+    const plan = planContact(g, side, g.r.owner === side ? g.r.lastPart : null, prefs);
+    return plan ? plan.x : null; // sem bola para buscar: fica onde o jogador deixou
+  }
   function assistMove(g, side, prefs = ['peito', 'coxa', 'cabeca', 'pe']) {
     const p = g.players[side];
-    if (g.phase === 'serve' || g.phase === 'dead' || g.phase === 'idle') return 0; // não puxa o jogador fora do lance
-    const plan = planContact(g, side, g.r.owner === side ? g.r.lastPart : null, prefs);
-    if (!plan) return 0; // sem bola para buscar: fica onde o jogador deixou
-    const tx = plan.x;
+    const tx = assistTarget(g, side, prefs);
+    if (tx === null) return 0;
     const d = tx - p.x;
     return Math.abs(d) < 0.04 ? 0 : Math.max(-1, Math.min(1, d * 4));
   }
@@ -89,7 +92,17 @@ const FutmesaAI = (() => {
       else if (z === 'pe' && next < 3) attack = rand() < 0.5;
       else attack = (z === 'cabeca' || z === 'peito') ? rand() < L.aggr + 0.2 : rand() < L.aggr;
       if (isReturnOfServe && next < 2) attack = false;
-      if (attack) { inp.attack = true; inp.aim = clamp01(0.6 + L.aimNoise * rand.normal()); }
+      if (attack) {
+        inp.attack = true;
+        // repertório: escolhe o tipo de bola para variar a recepção do adversário
+        const mix = L.mix || { normal: 1 }; let u = rand(), shot = 'normal';
+        for (const [k, w] of Object.entries(mix)) { if ((u -= w) < 0) { shot = k; break; } }
+        const opp = g.players[-side], oppNear = Math.abs(opp.x) - C.L < 0.9;
+        inp.aim = shot === 'deep' ? 0.92 + 0.06 * rand() : shot === 'short' ? 0.03 + 0.08 * rand()
+          : shot === 'smart' ? (oppNear ? 0.93 : 0.05) : clamp01(0.6 + L.aimNoise * rand.normal());
+        if (shot === 'lob') inp.lob = true;
+        if (shot === 'power') inp.moves = true;
+      }
       else inp.control = true;
       decided = null;
       return inp;
@@ -128,6 +141,6 @@ const FutmesaAI = (() => {
       return inp;
     };
   }
-  return { createBot, createHumanProxy, assistMove, planContact, LEVELS };
+  return { createBot, createHumanProxy, assistMove, assistTarget, planContact, LEVELS };
 })();
 if (typeof module !== 'undefined') module.exports = FutmesaAI;
