@@ -17,7 +17,7 @@ addEventListener('resize', resize); resize();
 const X = (x) => OX + x * S, Y = (y) => FY - y * S;
 
 // ---------- estado ----------
-const VERSION = '0.3.2';
+const VERSION = '0.3.3';
 // Origem do link (?src=bola etc.) para separar grupos de jogadores na telemetria
 const SRC = ((() => { try { return new URLSearchParams(location.search).get('src') || ''; } catch (e) { return ''; } })()).replace(/[^\w-]/g, '').slice(0, 24);
 // Endpoint do Apps Script (planilha 'Futmesa — Telemetria'). Vazio = só WhatsApp.
@@ -30,6 +30,44 @@ const keys = {}, btn = { L: false, R: false };
 let pressJ = false, pressC = false, pressA = false;
 let toastT = 0, aimShow = 0.6, fixT = 0, fixTxt = '', moveFx = null, shake = 0, trailT = 0;
 const MOVE_NAME = { bicicleta: 'BICICLETA!', peixinho: 'PEIXINHO!', chute: 'CHUTE FORTE!' };
+const MOVE_LABEL = { bicicleta: 'Bicicleta', peixinho: 'Peixinho', chute: 'Chute forte' };
+// Lista de lances à esquerda (estilo modo treino de jogo de luta) + experiência (XP), que não depende de vencer
+let xpMatch = 0, xpTotal = 0, streak = 0, poss = [], prevPh = null, prevOwner = null, lastPartsCross = null;
+try { xpTotal = +(localStorage.getItem('futmesa-xp') || 0) || 0; } catch (e) {}
+function feed(txt, xp, kind) {
+  const ul = document.getElementById('feedList'); if (!ul) return;
+  const li = document.createElement('li'); li.className = kind || '';
+  const a = document.createElement('span'); a.textContent = txt; li.appendChild(a);
+  if (xp) { const b = document.createElement('b'); b.textContent = '+' + xp; li.appendChild(b); }
+  ul.prepend(li);
+  setTimeout(() => li.classList.add('old'), 3500); // esmaece para não disputar atenção com a bola
+  while (ul.children.length > 6) ul.lastChild.remove();
+  if (xp) addXp(xp);
+}
+function addXp(n) {
+  xpMatch += n; xpTotal += n;
+  try { localStorage.setItem('futmesa-xp', String(xpTotal)); } catch (e) {}
+  const el = document.getElementById('xpNow'); if (el) el.textContent = xpMatch;
+  if (T) T.xp = xpMatch;
+  const tot = document.getElementById('xpTotal'); if (tot) tot.textContent = xpTotal;
+}
+function resetFeed() {
+  xpMatch = 0; streak = 0; poss = []; prevPh = null;
+  const ul = document.getElementById('feedList'); if (ul) ul.textContent = '';
+  const el = document.getElementById('xpNow'); if (el) el.textContent = '0';
+}
+// combo: 3 toques com membros diferentes que passam a rede (checado a cada quadro)
+function watchCombo() {
+  if (!g) return;
+  const ph = g.phase, own = g.r && g.r.owner;
+  if (prevPh === 'possession' && prevOwner === ME && !(ph === 'possession' && own === ME)) {
+    if (ph === 'flight' && poss.length === 3) feed(poss.some((x) => x.move) ? 'Combo 3 toques + golpe' : 'Combo 3 toques', poss.some((x) => x.move) ? 15 : 8, 'combo');
+    poss = [];
+  }
+  if (ph === 'receive' || ph === 'serve' || ph === 'dead') poss = [];
+  prevPh = ph; prevOwner = own;
+}
+
 const store = { get(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} } };
 const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
@@ -149,6 +187,7 @@ delete settings.assist;
 for (const [a, v] of [['lv', settings.lv], ['ru', settings.ru], ['pos', settings.pos], ['rh', settings.help ? '1' : '0']])
   document.querySelectorAll(`[data-${a}]`).forEach((b) => b.classList.toggle('sel', b.dataset[a] === v));
 ['lv', 'ru', 'pos', 'rh'].forEach(showDesc);
+if (xpTotal > 0) { const t = document.getElementById('xpTotal'); if (t) { t.textContent = xpTotal; t.parentElement.hidden = false; } }
 document.querySelectorAll('.ver').forEach((el) => { el.textContent = 'v' + VERSION + ' beta'; }); // rótulo sempre igual à versão do código
 $('nick').value = settings.nick || '';
 if (store.get('futmesa-trained', false)) $('firstTip').hidden = true;
@@ -167,7 +206,7 @@ function newGame() {
   bot = AI.createBot(BOT, settings.lv, (Math.random() * 1e9) | 0);
   $('start').hidden = true; $('end').hidden = true; $('coach').hidden = true; $('skipBtn').hidden = true; $('hud').hidden = false; $('resumeBtn').hidden = true;
   paused = false; running = true;
-  newTelemetry('match'); checkRotate(); save();
+  newTelemetry('match'); resetFeed(); $('feed').hidden = false; checkRotate(); save();
   toast('Seu saque', isDesk() ? 'Aperte K (ou J) para sacar' : 'Toque em Ataque para sacar');
 }
 $('goBtn').addEventListener('click', newGame);
@@ -224,7 +263,7 @@ function startTraining() {
   bot = () => ({ move: 0 });
   $('start').hidden = true; $('end').hidden = true; $('hud').hidden = true; $('skipBtn').hidden = false; $('resumeBtn').hidden = true;
   paused = false; running = true;
-  newTelemetry('training'); checkRotate();
+  newTelemetry('training'); $('feed').hidden = true; checkRotate();
   tr = { i: 0, ok: 0, tries: 0, t0: 0, wait: 0.8, returned: false, myTouches: 0, deep: false, short: false, intro: 0 };
   showStep(true);
 }
@@ -273,14 +312,17 @@ function handleEvents(batch) {
   for (const e of batch) {
     if (e.type === 'touch' && e.side === ME) { buzz(e.move ? 40 : 12); if (T) { T.contacts[e.zone]++; if (e.move) { T.moves = T.moves || {}; T.moves[e.move] = (T.moves[e.move] || 0) + 1; ptMoves.push(e.move[0] + (e.q != null ? Math.round(e.q * 10) : '')); } } }
     if (e.type === 'touch' && e.move) { g.players[e.side].lastMoveBike = e.move === 'bicicleta'; } 
-    if (e.type === 'touch' && e.move) { const qq = e.q == null ? 0.5 : e.q; moveFx = { side: e.side, name: MOVE_NAME[e.move], sub: qq >= 0.7 ? 'PERFEITO · mais forte e preciso' : qq >= 0.4 ? 'bom' : 'TORTO · bola longe do ponto ideal', good: qq >= 0.7, bad: qq < 0.4, t: 1.1 }; beep(e.move === 'bicicleta' ? 880 : 740, 0.12, 0.1, 'square'); shake = 0.25; }
+    if (e.type === 'touch' && e.side === ME && mode === 'match') poss.push({ zone: e.zone, move: e.move });
+    if (e.type === 'touch' && e.side === ME && e.move && mode === 'match') { const qq = e.q == null ? 0.5 : e.q; feed(MOVE_LABEL[e.move] + (qq >= 0.7 ? ' perfeita' : qq < 0.4 ? ' torta' : ''), qq >= 0.7 ? 10 : qq >= 0.4 ? 5 : 2, qq >= 0.7 ? 'good' : qq < 0.4 ? 'bad' : ''); }
+    if (e.type === 'touch' && e.move) { const qq = e.q == null ? 0.5 : e.q; moveFx = { side: e.side, name: MOVE_NAME[e.move], sub: qq >= 0.7 ? 'PERFEITO' : qq < 0.4 ? 'TORTO' : '', good: qq >= 0.7, bad: qq < 0.4, t: 0.7 }; beep(e.move === 'bicicleta' ? 880 : 740, 0.12, 0.1, 'square'); shake = 0.25; }
     if (e.type === 'touch' && e.kind === 'attack' && !e.move) { beep(e.side === ME ? 180 : 150, 0.09, 0.12, 'square'); if (e.side === ME) { trailT = 0.35; shake = Math.max(shake, 0.1); } }
     else if (e.type === 'touch') beep(e.side === ME ? 520 : 440, 0.05, 0.07, 'triangle');
     const LIVE = { possession: 1, receive: 1, flight: 1 };
     if (e.type === 'swing' && e.side === ME && T) { if (LIVE[e.phase]) T.swings++; else T.idlePresses = (T.idlePresses || 0) + 1; }
     if (e.type === 'whiff' && e.side === ME && T && LIVE[e.ph]) { T.whiffs++; if (T.whiffLog.length < 80) T.whiffLog.push([e.dx, e.h, e.vy, e.ph[0]]); }
     if (e.type === 'assistFix' && e.side === ME) { if (T) { T.fixes++; const k = e.from + '>' + e.to + (e.kindFrom !== e.kindTo ? ':' + e.kindTo : ''); T.fixLog[k] = (T.fixLog[k] || 0) + 1; }
-      fixT = 0.8; fixTxt = e.from !== e.to ? `${F.LABEL[e.to]} no lugar de ${F.LABEL[e.from]}` : (e.kindTo === 'attack' ? '3º toque: ataque' : 'recepção: mínimo 2 toques'); }
+      fixTxt = e.from !== e.to ? `${F.LABEL[e.from]} → ${F.LABEL[e.to]}` : (e.kindTo === 'attack' ? '3º toque: ataque' : 'recepção: mín. 2 toques');
+      if (mode === 'match') feed('ajuda: ' + fixTxt, 0, 'help'); else fixT = 0.8; }
     if (e.type === 'serve') serverAtStart = e.side;
     if (e.type === 'fault' && e.side === ME && T) T.myFaults[e.reason] = (T.myFaults[e.reason] || 0) + 1;
     if (mode === 'training') continue;
@@ -289,6 +331,13 @@ function handleEvents(batch) {
     if (e.type === 'let') toast('Bola de borda', e.n >= 2 ? 'Segunda borda vale ponto' : 'Ponto repetido');
     if (e.type === 'point') {
       const mine = e.winner === ME;
+      const crosses = g.stats.crosses - crossesAt;
+      if (mine) {
+        streak++;
+        feed('Ponto', 3, 'pt');
+        if (crosses >= 6) feed('Rali longo (' + crosses + ' passadas)', 5, 'combo');
+        if (streak >= 3 && streak % 2 === 1) feed('Sequência de ' + streak + ' pontos', 5 * streak, 'good');
+      } else { if (streak >= 3) feed('Sequência quebrada', 0, 'bad'); streak = 0; }
       toast(mine ? 'Ponto seu!' : 'Ponto do bot', e.reason);
       beep(mine ? 660 : 220, 0.18, 0.09, mine ? 'sine' : 'sawtooth');
       if (T && T.points.length < 120) T.points.push({ w: mine ? 1 : 0, r: e.reason, c: g.stats.crosses - crossesAt, d: +(g.t - pointStart).toFixed(1), s: serverAtStart === ME ? 1 : 0, m: ptMoves.join(' ') || undefined }); ptMoves = [];
@@ -297,7 +346,8 @@ function handleEvents(batch) {
     }
     if (e.type === 'set') {
       const win = e.winner === ME;
-      if (T) { T.status = 'done'; T.won = win; T.dur = Math.round(g.t); T.score = [e.score[0], e.score[1]]; save(); }
+      feed('Partida completa', 10, 'good');
+      if (T) { T.status = 'done'; T.won = win; T.dur = Math.round(g.t); T.score = [e.score[0], e.score[1]]; T.xp = xpMatch; save(); }
       setTimeout(() => showEnd(win, e.score), 1300);
     }
   }
@@ -313,7 +363,7 @@ $('nick2').addEventListener('input', () => refreshWa());
 function showEnd(win, score) {
   running = false;
   $('endT').textContent = win ? 'Vitória!' : 'Derrota';
-  $('endP').textContent = `${score[0]} × ${score[1]} contra o bot ${LVN[settings.lv]}. Conta pra gente como foi:`;
+  $('endP').textContent = `${score[0]} × ${score[1]} contra o bot ${LVN[settings.lv]} · +${xpMatch} XP (total ${xpTotal}). Conta pra gente como foi:`;
   fb.dif = fb.ctl = fb.again = null; $('fbTxt').value = '';
   document.querySelectorAll('[data-q] .opt').forEach((x) => x.classList.remove('sel'));
   $('nick2').value = (T && T.nick) || ''; $('fbStat').textContent = ''; $('end').hidden = false;
@@ -634,7 +684,7 @@ function frame(now) {
     F.step(g, dt, inputs);
     const batch = g.events.splice(0);
     handleEvents(batch);
-    if (mode === 'training') trainingTick(dt * g.cfg.timeScale, batch); else { updateHud(); moveHint(dt); }
+    if (mode === 'training') trainingTick(dt * g.cfg.timeScale, batch); else { updateHud(); moveHint(dt); watchCombo(); }
   } else { pressJ = pressC = pressA = false; }
   if (fixT > 0) fixT -= dt;
   if (toastT > 0) { toastT -= dt; if (toastT <= 0) $('toast').classList.remove('on'); }

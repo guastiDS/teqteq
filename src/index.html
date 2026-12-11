@@ -28,12 +28,23 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:16px/1
 .srv{width:8px;height:8px;border-radius:50%;background:var(--acc);visibility:hidden}.srv.on{visibility:visible}
 .menu-btn{position:fixed;top:max(8px,env(safe-area-inset-top));right:max(10px,env(safe-area-inset-right));width:44px;height:44px;border-radius:12px;border:0;background:var(--glass);color:var(--ink);font:700 20px var(--f)}
 .toast{position:fixed;top:22%;left:50%;transform:translateX(-50%);background:var(--glass);padding:8px 16px;border-radius:12px;font-weight:700;font-size:17px;opacity:0;transition:opacity .2s;pointer-events:none;text-align:center;max-width:90vw}
-.toast.on{opacity:1}.toast small{display:block;font-weight:500;font-size:13px;opacity:.85}
+.toast.on{opacity:1}
+.feed{position:fixed;left:max(10px,env(safe-area-inset-left));top:calc(max(8px,env(safe-area-inset-top)) + 52px);width:min(190px,26vw);pointer-events:none;font-size:12.5px;z-index:5}
+.feed[hidden]{display:none}
+.fxp{display:inline-block;background:var(--glass);border-radius:10px;padding:2px 10px;font-weight:700;margin-bottom:4px}.fxp b{color:var(--acc)}
+.feed ul{list-style:none;margin:0;padding:0}
+.feed li{display:flex;justify-content:space-between;gap:6px;white-space:nowrap;transition:opacity .6s;background:var(--glass);border-left:3px solid rgba(255,255,255,.35);border-radius:8px;padding:3px 8px;margin-bottom:3px;line-height:1.25;animation:fin .25s ease-out}
+.feed li:nth-child(n+4){opacity:.6}.feed li:nth-child(n+6){opacity:.35}
+.feed li span{overflow:hidden;text-overflow:ellipsis}.feed li b{color:var(--acc);font-weight:800}.feed li.old{opacity:.3!important}
+.feed li.good{border-left-color:#5dff9a}.feed li.bad{border-left-color:#ff6b6b}.feed li.combo{border-left-color:var(--acc)}.feed li.pt{border-left-color:var(--me)}.feed li.help{color:#cfd6e4;font-weight:400;font-style:italic}
+@keyframes fin{from{transform:translateX(-12px);opacity:0}to{transform:none}}
+@media (max-height:430px){.feed{font-size:11px;top:calc(max(6px,env(safe-area-inset-top)) + 40px);width:min(165px,24vw)}.feed li{padding:2px 6px;margin-bottom:2px}.feed li:nth-child(n+5){display:none}}.toast small{display:block;font-weight:500;font-size:13px;opacity:.85}
 </style>
 <canvas id="cv"></canvas>
 <div class="hud" id="hud"><span class="who me">Você</span><span class="srv" id="s0"></span><span class="n me" id="sc0">0</span><span style="opacity:.5">–</span><span class="n bot" id="sc1">0</span><span class="srv" id="s1"></span><span class="who bot">Bot</span></div>
 <button class="menu-btn" id="menuBtn" aria-label="Menu">❚❚</button>
 <div class="toast" id="toast"></div>
+<div class="feed" id="feed" hidden><div class="fxp">XP <b id="xpNow">0</b></div><ul id="feedList"></ul></div>
 
 <style>
 .pad{position:fixed;bottom:max(12px,env(safe-area-inset-bottom));display:flex;gap:10px;align-items:flex-end}
@@ -88,6 +99,7 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:16px/1
         <div class="mv"><b>Peixinho</b><span data-k="Segure → + K" data-t="Segure ▶ + Ataque">Segure ▶ + Ataque</span><small>bola no peito</small></div>
         <div class="mv"><b>Chute forte</b><span data-k="K" data-t="Ataque">Ataque</span><small>bola baixa</small></div>
       </div>
+      <p class="first" id="xpLine" hidden>Sua experiência: <b id="xpTotal">0</b> XP. Golpes perfeitos, combos e sequências dão XP, mesmo quando você perde.</p>
       <p class="first" id="firstTip">Primeira vez? Faça o treino: leva cerca de 1 minuto.</p>
       <details class="how"><summary>Como jogar e regras</summary>
       <ul class="rules">

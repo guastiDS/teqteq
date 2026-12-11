@@ -3,6 +3,18 @@
 Métricas do judge: `node src/sim.js 300 <esq> <dir>` (5 seeds × 60 pontos).
 "humano:σ" = humano sintético (posicionamento assistido + erro de timing ~N(0,σ) em segundos).
 
+## v0.3.3 — 2026-12-11
+**Ideia do Bernardo (a partir do feedback do Leo sobre os textos que somem rápido):** lista de lances no canto esquerdo, como no modo treino de jogos de luta / Final Fantasy, já valendo experiência (XP).
+
+**Mudanças**
+- **Lista de lances** à esquerda, embaixo do placar: os 4–6 últimos lances, o mais novo em cima; cada item esmaece depois de 3,5 s para não disputar atenção com a bola.
+- Mensagens da ajuda ("ajuda: cabeça → peito") saíram de cima do boneco e foram para a lista, em cinza e itálico (sem XP, sem cara de erro).
+- **XP** (não depende de vencer): golpe especial perfeito +10, bom +5, torto +2; combo de 3 toques +8 (com golpe +15); ponto +3; rali longo (6+ passadas) +5; sequência de 3, 5, 7… pontos +5×n; partida completa +10. Total salvo no aparelho e mostrado na tela inicial e no fim da partida; `xp` vai na telemetria.
+- A lista não aparece no treino (lá a etiqueta da etapa já orienta).
+
+**Testes:** partida simulada em tela 760×340: lista e XP aparecem, combos e ajudas entram na lista, XP da partida bate com o da telemetria; 0 erros.
+**Em aberto:** a tabela de XP é um primeiro chute; calibrar com a telemetria (quanto XP por partida em cada nível) antes de amarrar recompensas (skins) a ela.
+
 ## v0.3.2 — 2026-12-11 (hotfix)
 **Feedback do Leo (jogando a v0.3.1):**
 - "Dei pause e sumiu meu jogo, tive que começar do zero": **bug**. O menu de pausa só tinha "Novo jogo".
