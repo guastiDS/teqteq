@@ -64,3 +64,13 @@ Opcional: um toque de jogabilidade por cenário (vento na praia, torcida no bote
 - Blindar o Apps Script se aparecer abuso: validar versão e etiqueta, limitar requisições por aparelho.
 - Bots também usarem golpes contextuais de forma mais rica (hoje é só via "power" no repertório).
 - Humano sintético novo (com tempo de reação e erros de decisão) para voltar a calibrar no judge.
+
+## Narrativa para a publicação (LinkedIn) — registrado em 11/12/2026
+Direção do Bernardo, nas palavras dele:
+- **Texto bem humanizado, não um comparativo direto com o antifraude.** Nada de tabela "jogo × fraude" no post.
+- **O jogo foi feito de trás para frente.** A pergunta de origem não foi "vou fazer um jogo", e sim: *como usar técnicas que eu uso no antifraude para criar um jogo que esteja sempre à altura do adversário e evolua junto com ele?*
+- **A conexão é pessoal:** junta a área que ele gosta (dados, modelos que se ajustam ao comportamento) com coisas de que ele gosta (esporte, futebol, a futmesa das praias e das quebradas).
+- As técnicas aparecem **dentro da história** (o bot "aprende" quem é você ponto a ponto, o jogo mede, testa e corrige), e não como lista de jargão.
+- Tom de quem está construindo e aprendendo junto; o resultado do A/B fica para o post 2.
+
+Materiais já prontos para apoiar: GIF (itch/futmesa_rei_da_mesa.gif), EXPERIMENTO_v04.md (planejamento + pré-mortem), CHANGELOG (15+ versões em um dia), casos reais de decisão por dado (modo Oficial sem nenhuma partida terminada → Rápido como padrão; bicicleta caindo para o lado errado, corrigida pelo feedback).
