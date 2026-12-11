@@ -1,0 +1,499 @@
+{
+const F = FutmesaCore, AI = FutmesaAI, C = F.C;
+const ME = -1, BOT = 1;
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+const $ = (id) => document.getElementById(id);
+let W = 0, H = 0, DPR = 1, S = 80, OX = 0, FY = 0;
+
+function resize() {
+  DPR = Math.min(2, window.devicePixelRatio || 1);
+  W = innerWidth; H = innerHeight;
+  cv.width = W * DPR; cv.height = H * DPR;
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  S = Math.min(W / 10.6, (H * 0.86) / 3.05);
+  OX = W / 2; FY = Math.min(H * 0.8, H / 2 + 1.55 * S);
+}
+addEventListener('resize', resize); resize();
+const X = (x) => OX + x * S, Y = (y) => FY - y * S;
+
+// ---------- estado ----------
+const VERSION = '0.2.5';
+// Endpoint do Apps Script (planilha 'Futmesa — Telemetria'). Vazio = só WhatsApp.
+const TELEMETRY_URL = '';
+const settings = { lv: 'medio', ru: 'oficial', assist: true, help: true, nick: '' };
+const SPEED = { facil: 0.7, medio: 0.76, dificil: 0.82 };
+const LVN = { facil: 'fácil', medio: 'médio', dificil: 'difícil' };
+let g = null, bot = null, running = false, paused = true, mode = 'match';
+const keys = {}, btn = { L: false, R: false };
+let pressJ = false, pressC = false, pressA = false;
+let toastT = 0, aimShow = 0.6, fixT = 0, fixTxt = '';
+const store = { get(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} } };
+const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
+const pid = store.get('futmesa-pid', null) || (() => { const v = uid(); store.set('futmesa-pid', v); return v; })();
+
+// ---------- som / vibração ----------
+let ac = null;
+function beep(f, d = 0.06, v = 0.08, type = 'sine') {
+  if (!ac) return;
+  try { const o = ac.createOscillator(), gn = ac.createGain(); o.type = type; o.frequency.value = f;
+    gn.gain.setValueAtTime(v, ac.currentTime); gn.gain.exponentialRampToValueAtTime(0.0001, ac.currentTime + d);
+    o.connect(gn).connect(ac.destination); o.start(); o.stop(ac.currentTime + d); } catch (e) {}
+}
+const buzz = (ms) => { try { navigator.vibrate && navigator.vibrate(ms); } catch (e) {} };
+
+// ---------- telemetria ----------
+let db = null;
+(async () => { try { if (window.claude && window.claude.use) db = await window.claude.use('db'); } catch (e) { db = null; } })();
+let T = null, writing = Promise.resolve();
+let autoOk = false;
+function sendAuto(doc, beacon) {
+  if (!TELEMETRY_URL) return Promise.resolve(false);
+  const body = JSON.stringify(doc);
+  try {
+    if (beacon && navigator.sendBeacon) return Promise.resolve(navigator.sendBeacon(TELEMETRY_URL, new Blob([body], { type: 'text/plain' })));
+    return fetch(TELEMETRY_URL, { method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'text/plain' }, body, keepalive: body.length < 60000 })
+      .then(() => { autoOk = true; return true; }).catch(() => false);
+  } catch (e) { return Promise.resolve(false); }
+}
+function save(beacon) {
+  if (!T) return;
+  const doc = JSON.parse(JSON.stringify(T));
+  delete doc._saved;
+  store.set('futmesa-last', doc);
+  const auto = sendAuto(doc, beacon);
+  if (!db) return auto;
+  writing = writing.then(() => db.doc('matches/' + doc.id).set(doc)).then(() => { T && T.id === doc.id && (T._saved = true); }).catch(() => {});
+  return writing;
+}
+function newTelemetry(kind) {
+  T = { v: VERSION, id: uid(), pid, nick: settings.nick || '', mode: kind, ts: new Date().toISOString(),
+    lv: settings.lv, rules: settings.ru, assist: settings.assist, help: settings.help, device: (matchMedia('(pointer:coarse)').matches ? 'touch' : 'mouse') + ' ' + innerWidth + 'x' + innerHeight,
+    status: 'playing', dur: 0, score: [0, 0], won: null, points: [], swings: 0, whiffs: 0, whiffLog: [], fixes: 0, fixLog: {}, contacts: { pe: 0, coxa: 0, peito: 0, cabeca: 0 },
+    myFaults: {}, train: kind === 'training' ? { steps: [], done: false } : undefined, fb: null };
+  pointStart = 0; crossesAt = 0; serverAtStart = ME;
+}
+let pointStart = 0, crossesAt = 0, serverAtStart = -1;
+
+// ---------- entrada ----------
+function bindBtn(el, on, off) {
+  el.addEventListener('pointerdown', (e) => { e.preventDefault(); el.classList.add('down'); on(); try { el.setPointerCapture(e.pointerId); } catch (_) {} });
+  const up = () => { el.classList.remove('down'); off && off(); };
+  el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up); el.addEventListener('lostpointercapture', up);
+}
+bindBtn($('bL'), () => (btn.L = true), () => (btn.L = false));
+bindBtn($('bR'), () => (btn.R = true), () => (btn.R = false));
+bindBtn($('bJ'), () => (pressJ = true));
+bindBtn($('bC'), () => (pressC = true));
+bindBtn($('bA'), () => (pressA = true));
+addEventListener('keydown', (e) => {
+  if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
+  const k = e.key.toLowerCase(); if (keys[k]) return; keys[k] = true;
+  if (k === 'w' || k === 'arrowup' || k === ' ') pressJ = true;
+  if (k === 'j' || k === 'z') pressC = true;
+  if (k === 'k' || k === 'x') pressA = true;
+  if (k === 'escape') togglePause();
+});
+addEventListener('keyup', (e) => { keys[e.key.toLowerCase()] = false; });
+
+function humanInput() {
+  const left = btn.L || keys.arrowleft || keys.a, right = btn.R || keys.arrowright || keys.d;
+  const dir = (right ? 1 : 0) - (left ? 1 : 0);
+  const inp = { assist: settings.help };
+  // setas sempre movem; no automático o boneco volta a se posicionar sozinho ao soltar
+  inp.move = dir !== 0 ? dir : (settings.assist ? AI.assistMove(g, ME) : 0);
+  // mira: segurando ▶ (rumo à rede) = curta; ◀ = fundo
+  inp.aim = dir > 0 ? 0.08 : dir < 0 ? 0.95 : 0.6;
+  aimShow = inp.aim;
+  if (pressJ) inp.jump = true;
+  if (pressC) inp.control = true;
+  if (pressA) inp.attack = true;
+  pressJ = pressC = pressA = false;
+  return inp;
+}
+
+// ---------- menus ----------
+function pick(attr, key, conv) {
+  document.querySelectorAll(`[data-${attr}]`).forEach((b) => b.addEventListener('click', () => {
+    document.querySelectorAll(`[data-${attr}]`).forEach((x) => x.classList.remove('sel'));
+    b.classList.add('sel'); settings[key] = conv(b.dataset[attr]);
+  }));
+}
+pick('lv', 'lv', String); pick('ru', 'ru', String); pick('as', 'assist', (v) => v === '1'); pick('rh', 'help', (v) => v === '1');
+Object.assign(settings, store.get('futmesa-settings', {}));
+for (const [a, v] of [['lv', settings.lv], ['ru', settings.ru], ['as', settings.assist ? '1' : '0'], ['rh', settings.help ? '1' : '0']])
+  document.querySelectorAll(`[data-${a}]`).forEach((b) => b.classList.toggle('sel', b.dataset[a] === v));
+$('nick').value = settings.nick || '';
+if (store.get('futmesa-trained', false)) $('firstTip').hidden = true;
+
+function boot() {
+  settings.nick = $('nick').value.trim().slice(0, 24);
+  store.set('futmesa-settings', settings);
+  try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); ac.resume && ac.resume(); } catch (e) {}
+  try { if (matchMedia('(pointer:coarse)').matches && document.documentElement.requestFullscreen && !document.fullscreenElement)
+    document.documentElement.requestFullscreen().then(() => screen.orientation && screen.orientation.lock && screen.orientation.lock('landscape').catch(() => {})).catch(() => {}); } catch (e) {}
+}
+function newGame() {
+  boot(); mode = 'match';
+  const lazer = settings.ru === 'lazer';
+  g = F.createGame({ points: lazer ? 11 : 15, serveRule: lazer ? 'alt2' : 'winner', setsToWin: 1, timeScale: SPEED[settings.lv], seed: (Math.random() * 1e9) | 0, firstServer: ME });
+  bot = AI.createBot(BOT, settings.lv, (Math.random() * 1e9) | 0);
+  $('start').hidden = true; $('end').hidden = true; $('coach').hidden = true; $('skipBtn').hidden = true; $('hud').hidden = false;
+  paused = false; running = true;
+  newTelemetry('match'); checkRotate();
+  toast('Seu saque', 'Toque em Ataque para sacar');
+}
+$('goBtn').addEventListener('click', newGame);
+$('trainBtn').addEventListener('click', startTraining);
+const portrait = () => matchMedia('(orientation:portrait)').matches && matchMedia('(pointer:coarse)').matches;
+let rotPaused = false;
+function checkRotate() {
+  const p = portrait() && running;
+  $('rotate').hidden = !p;
+  if (p && !paused) { paused = true; rotPaused = true; }
+  else if (!p && rotPaused) { paused = false; rotPaused = false; }
+}
+addEventListener('resize', checkRotate); addEventListener('orientationchange', () => setTimeout(checkRotate, 200));
+function togglePause() { if (!running) return; paused = !paused; $('start').hidden = !paused; if (paused) $('goBtn').textContent = 'Novo jogo'; }
+$('menuBtn').addEventListener('click', togglePause);
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden && running) {
+    if (!paused) togglePause();
+    if (T && T.status === 'playing' && (T.points.length || mode === 'training')) { T.status = 'abandoned'; T.dur = Math.round(g.t); save(true); T.status = 'playing'; }
+  }
+});
+
+function toast(t, sub = '') {
+  const el = $('toast'); el.textContent = t;
+  if (sub) { const s = document.createElement('small'); s.textContent = sub; el.appendChild(s); }
+  el.classList.add('on'); toastT = 1.8;
+}
+function setCoach(t, sub) {
+  const el = $('coach'); el.textContent = t;
+  if (sub) { const s = document.createElement('small'); s.textContent = sub; el.appendChild(s); }
+  el.hidden = false;
+}
+
+// ---------- treino ----------
+const STEPS = [
+  { t: 'Espere quicar e aperte TOQUE', sub: 'A bola precisa quicar no seu lado antes do primeiro toque', need: 2 },
+  { t: 'Devolva: TOQUE e depois ATAQUE', sub: 'Faça a bola passar e quicar do outro lado', need: 2 },
+  { t: 'Combo: 3 toques, sem repetir membro', sub: 'Anel verde = toque válido · vermelho = mesmo membro', need: 1 },
+  { t: 'Mira: segure ◀ + Ataque = fundo · ▶ + Ataque = curta', sub: 'Acerte uma bola no fundo e uma curta', need: 2 },
+];
+let tr = null;
+function startTraining() {
+  boot(); mode = 'training';
+  g = F.createGame({ points: 99, setsToWin: 99, timeScale: 0.7, seed: (Math.random() * 1e9) | 0, manual: true });
+  g.players[BOT].x = 5.2;
+  bot = () => ({ move: 0 });
+  $('start').hidden = true; $('end').hidden = true; $('hud').hidden = true; $('skipBtn').hidden = false;
+  paused = false; running = true;
+  newTelemetry('training'); checkRotate();
+  tr = { i: 0, ok: 0, tries: 0, t0: 0, wait: 0.8, returned: false, myTouches: 0, deep: false, short: false };
+  showStep();
+}
+function showStep() { const st = STEPS[tr.i]; setCoach(`${tr.i + 1}/4 · ${st.t}`, `${st.sub} · ${tr.ok}/${st.need}`); }
+function stepDone() {
+  T.train.steps.push({ i: tr.i, tries: tr.tries, secs: Math.round(g.t - tr.t0) });
+  tr.i++; tr.ok = 0; tr.tries = 0; tr.t0 = g.t; tr.deep = tr.short = false;
+  beep(880, 0.15, 0.08);
+  if (tr.i >= STEPS.length) return endTraining(true);
+  showStep();
+}
+function endTraining(done) {
+  if (!T) return;
+  T.train.done = done; T.status = done ? 'done' : 'skipped'; T.dur = Math.round(g.t); save();
+  store.set('futmesa-trained', true); $('firstTip').hidden = true;
+  running = false; $('coach').hidden = true; $('skipBtn').hidden = true; $('hud').hidden = false;
+  $('goBtn').textContent = 'Jogar'; $('start').hidden = false;
+  if (done) toast('Treino concluído!', 'Agora é contra o bot');
+}
+$('skipBtn').addEventListener('click', () => endTraining(false));
+function trainingTick(dt, batch) {
+  if (g.phase === 'idle') { tr.wait -= dt; if (tr.wait <= 0) { F.launch(g, ME, 0.3 + 0.5 * Math.random()); tr.tries++; tr.returned = false; tr.myTouches = 0; tr.wait = 0.7; } return; }
+  const st = tr.i;
+  const myFault = batch.find((e) => e.type === 'fault' && e.side === ME);
+  if (myFault) toast('Quase!', myFault.reason);
+  if (st === 0 && batch.some((e) => e.type === 'touch' && e.side === ME) && !myFault) { tr.ok++; showStep(); }
+  if (g.phase === 'possession' && g.r.owner === ME) tr.myTouches = g.r.touches;
+  if (!tr.returned && g.phase === 'receive' && g.r.toPlay === BOT) {
+    tr.returned = true;
+    const x = g.ball.x;
+    if (st === 1 && tr.myTouches >= 2) tr.ok++;
+    if (st === 2 && tr.myTouches === 3) tr.ok++;
+    if (st === 3) { if (x > C.L * 0.66) tr.deep = true; if (x < C.L * 0.45) tr.short = true; tr.ok = (tr.deep ? 1 : 0) + (tr.short ? 1 : 0); }
+    if (st > 0) { toast('Boa!', st === 3 ? (x > C.L * 0.66 ? 'Bola no fundo' : x < C.L * 0.45 ? 'Bola curta' : 'Meio da mesa') : ''); showStep(); }
+  }
+  if (tr.ok >= STEPS[st].need) stepDone();
+}
+
+// ---------- eventos da partida ----------
+function handleEvents(batch) {
+  for (const e of batch) {
+    if (e.type === 'touch' && e.side === ME) { buzz(12); if (T) T.contacts[e.zone]++; }
+    if (e.type === 'touch') beep(e.side === ME ? 520 : 440, 0.05, 0.07, 'triangle');
+    const LIVE = { possession: 1, receive: 1, flight: 1 };
+    if (e.type === 'swing' && e.side === ME && T) { if (LIVE[e.phase]) T.swings++; else T.idlePresses = (T.idlePresses || 0) + 1; }
+    if (e.type === 'whiff' && e.side === ME && T && LIVE[e.ph]) { T.whiffs++; if (T.whiffLog.length < 80) T.whiffLog.push([e.dx, e.h, e.vy, e.ph[0]]); }
+    if (e.type === 'assistFix' && e.side === ME) { if (T) { T.fixes++; const k = e.from + '>' + e.to + (e.kindFrom !== e.kindTo ? ':' + e.kindTo : ''); T.fixLog[k] = (T.fixLog[k] || 0) + 1; }
+      fixT = 0.8; fixTxt = e.from !== e.to ? `${F.LABEL[e.to]} no lugar de ${F.LABEL[e.from]}` : (e.kindTo === 'attack' ? '3º toque: ataque' : 'recepção: mínimo 2 toques'); }
+    if (e.type === 'serve') serverAtStart = e.side;
+    if (e.type === 'fault' && e.side === ME && T) T.myFaults[e.reason] = (T.myFaults[e.reason] || 0) + 1;
+    if (mode === 'training') continue;
+    if (e.type === 'serve') beep(360, 0.07, 0.08, 'triangle');
+    if (e.type === 'serveFault') toast('Falta de saque', e.reason + ' · 2ª tentativa');
+    if (e.type === 'let') toast('Bola de borda', e.n >= 2 ? 'Segunda borda vale ponto' : 'Ponto repetido');
+    if (e.type === 'point') {
+      const mine = e.winner === ME;
+      toast(mine ? 'Ponto seu!' : 'Ponto do bot', e.reason);
+      beep(mine ? 660 : 220, 0.18, 0.09, mine ? 'sine' : 'sawtooth');
+      if (T && T.points.length < 120) T.points.push({ w: mine ? 1 : 0, r: e.reason, c: g.stats.crosses - crossesAt, d: +(g.t - pointStart).toFixed(1), s: serverAtStart === ME ? 1 : 0 });
+      crossesAt = g.stats.crosses; pointStart = g.t;
+      if (T) T.score = [g.score[ME], g.score[BOT]];
+    }
+    if (e.type === 'set') {
+      const win = e.winner === ME;
+      if (T) { T.status = 'done'; T.won = win; T.dur = Math.round(g.t); T.score = [e.score[0], e.score[1]]; save(); }
+      setTimeout(() => showEnd(win, e.score), 1300);
+    }
+  }
+}
+
+// ---------- fim de partida + feedback ----------
+const fb = { dif: null, ctl: null, again: null };
+document.querySelectorAll('[data-q]').forEach((row) => row.querySelectorAll('[data-v]').forEach((b) => b.addEventListener('click', () => {
+  row.querySelectorAll('[data-v]').forEach((x) => x.classList.remove('sel')); b.classList.add('sel'); fb[row.dataset.q] = b.dataset.v; refreshWa();
+})));
+$('fbTxt').addEventListener('input', () => refreshWa());
+$('nick2').addEventListener('input', () => refreshWa());
+function showEnd(win, score) {
+  running = false;
+  $('endT').textContent = win ? 'Vitória!' : 'Derrota';
+  $('endP').textContent = `${score[0]} × ${score[1]} contra o bot ${LVN[settings.lv]}. Conta pra gente como foi:`;
+  fb.dif = fb.ctl = fb.again = null; $('fbTxt').value = '';
+  document.querySelectorAll('[data-q] .opt').forEach((x) => x.classList.remove('sel'));
+  $('nick2').value = (T && T.nick) || ''; $('fbStat').textContent = ''; $('end').hidden = false;
+  const viaWa = !autoOk && !db;
+  $('waBtn').classList.toggle('prime', viaWa); $('waBtn').hidden = !viaWa; $('dbNote').hidden = !viaWa;
+  $('autoNote').hidden = !autoOk;
+  refreshWa();
+}
+function summary() {
+  if (!T) return '';
+  const wr = T.swings ? Math.round(100 * T.whiffs / T.swings) : 0;
+  const top = Object.entries(T.myFaults).sort((a, b) => b[1] - a[1]).slice(0, 2).map(([k, v]) => `${k} (${v})`).join(', ');
+  const human = `Futmesa v${T.v} · ${T.nick || 'sem nome'} (aparelho ${T.pid.slice(0, 4)}) · bot ${LVN[T.lv]} · ${T.score[0]}×${T.score[1]} ${T.won ? 'vitória' : 'derrota'} · ${Math.max(1, Math.round(T.dur / 60))} min` +
+    ` · apertos sem pegar a bola: ${wr}% · meus erros: ${top || '—'}` +
+    (T.fb ? ` · dificuldade: ${T.fb.dif || '—'} · controles: ${T.fb.ctl || '—'} · jogaria de novo: ${T.fb.again || '—'}${T.fb.txt ? ' · "' + T.fb.txt + '"' : ''}` : '');
+  let code = '';
+  try { const c = { ...T }; delete c._saved; code = btoa(unescape(encodeURIComponent(JSON.stringify(c)))); } catch (e) {}
+  return human + (code ? `\n\nDados (não precisa ler): FM${T.v}:${code}` : '');
+}
+function refreshWa() { collectFb(); $('waBtn').href = 'https://wa.me/?text=' + encodeURIComponent(summary()); }
+function collectFb() {
+  const n = $('nick2').value.trim().slice(0, 24);
+  if (T) { T.nick = n; if (n !== settings.nick) { settings.nick = n; $('nick').value = n; store.set('futmesa-settings', settings); } }
+  if (T) T.fb = { dif: fb.dif, ctl: fb.ctl, again: fb.again, txt: $('fbTxt').value.trim().slice(0, 600) }; }
+$('againBtn').addEventListener('click', async () => {
+  collectFb();
+  if (T && T.fb && (T.fb.dif || T.fb.ctl || T.fb.again || T.fb.txt || T.nick)) { $('fbStat').textContent = 'Enviando…'; await save(); }
+  $('end').hidden = true; $('goBtn').textContent = 'Jogar'; $('start').hidden = false;
+});
+$('copyBtn').addEventListener('click', async () => {
+  collectFb(); save();
+  try { await navigator.clipboard.writeText(summary()); $('fbStat').textContent = 'Resumo copiado: é só colar no WhatsApp do Bernardo.'; $('fbStat').className = 'stat ok'; }
+  catch (e) { const t = $('sumBox'); t.hidden = false; t.value = summary(); t.select(); $('fbStat').textContent = 'Copie o texto acima e mande para o Bernardo.'; }
+});
+
+// ---------- desenho ----------
+function drawArena() {
+  const sky = ctx.createLinearGradient(0, 0, 0, FY);
+  sky.addColorStop(0, '#0a1a2a'); sky.addColorStop(1, '#12324a');
+  ctx.fillStyle = sky; ctx.fillRect(0, 0, W, FY);
+  // luzes do ginásio
+  for (let i = -3; i <= 3; i++) {
+    const lx = X(i * 1.8), r = ctx.createRadialGradient(lx, Y(3.4), 2, lx, Y(3.4), S * 1.6);
+    r.addColorStop(0, 'rgba(255,240,200,.16)'); r.addColorStop(1, 'rgba(255,240,200,0)');
+    ctx.fillStyle = r; ctx.fillRect(lx - S * 1.6, 0, S * 3.2, Y(1.8));
+  }
+  // arquibancada
+  ctx.fillStyle = 'rgba(255,255,255,.04)';
+  for (let k = 0; k < 4; k++) ctx.fillRect(0, Y(2.9 - k * 0.32), W, S * 0.12);
+  // piso
+  const fl = ctx.createLinearGradient(0, FY, 0, H);
+  fl.addColorStop(0, '#2b5f7a'); fl.addColorStop(1, '#173a4d');
+  ctx.fillStyle = fl; ctx.fillRect(0, FY, W, H - FY);
+  ctx.strokeStyle = 'rgba(255,255,255,.75)'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(0, FY); ctx.lineTo(W, FY); ctx.stroke();
+  // linhas de saque
+  ctx.strokeStyle = 'rgba(255,210,63,.8)'; ctx.lineWidth = 3;
+  for (const s of [-1, 1]) { const x = X(s * (C.L + C.SERVE_LINE)); ctx.beginPath(); ctx.moveTo(x, FY); ctx.lineTo(x, FY + S * 0.18); ctx.stroke(); }
+}
+function drawTable() {
+  const n = 40;
+  // pernas
+  ctx.fillStyle = '#0d1b26';
+  for (const x of [-1.05, -0.45, 0.45, 1.05]) ctx.fillRect(X(x) - S * 0.04, Y(F.tableY(x) - 0.06), S * 0.08, FY - Y(F.tableY(x) - 0.06));
+  ctx.fillRect(X(-1.1), Y(0.12), S * 2.2, S * 0.05);
+  // tampo
+  ctx.beginPath();
+  for (let i = 0; i <= n; i++) { const x = -C.L + (2 * C.L * i) / n; ctx.lineTo(X(x), Y(F.tableY(x))); }
+  for (let i = n; i >= 0; i--) { const x = -C.L + (2 * C.L * i) / n; ctx.lineTo(X(x), Y(F.tableY(x) - 0.07)); }
+  ctx.closePath();
+  const tg = ctx.createLinearGradient(0, Y(C.TOP), 0, Y(C.TOP - C.CURVE - 0.07));
+  tg.addColorStop(0, '#2a8fe0'); tg.addColorStop(1, '#165a99');
+  ctx.fillStyle = tg; ctx.fill();
+  ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.beginPath();
+  for (let i = 0; i <= n; i++) { const x = -C.L + (2 * C.L * i) / n; ctx.lineTo(X(x), Y(F.tableY(x))); }
+  ctx.stroke();
+  // rede
+  ctx.fillStyle = 'rgba(200,230,255,.28)'; ctx.fillRect(X(0) - S * 0.03, Y(F.NET_TOP), S * 0.06, S * C.NET_H);
+  ctx.fillStyle = '#e8f3ff'; ctx.fillRect(X(0) - S * 0.035, Y(F.NET_TOP) - 2, S * 0.07, 4);
+}
+function drawAim() {
+  if (!g || !settings.assist) return;
+  const myBall = (g.phase === 'possession' && g.r.owner === ME) || (g.phase === 'receive' && g.r.toPlay === ME) || (g.phase === 'serve' && g.server === ME);
+  if (!myBall) return;
+  const tx = C.L * (0.2 + 0.6 * aimShow);
+  ctx.fillStyle = 'rgba(255,210,63,.85)';
+  ctx.beginPath(); ctx.ellipse(X(tx), Y(F.tableY(tx)) - 1, S * 0.12, S * 0.035, 0, 0, Math.PI * 2); ctx.fill();
+}
+const ZY = { pe: 0.2, coxa: 0.68, peito: 1.16, cabeca: 1.7 };
+function drawPlayer(p, col, dark) {
+  const x = X(p.x), fy = Y(p.y), u = S / 1;
+  const f = p.face, kick = p.flash > 0 ? p.flash / 0.3 : 0, z = p.lastZone;
+  // sombra
+  ctx.fillStyle = 'rgba(0,0,0,.3)'; ctx.beginPath(); ctx.ellipse(x, FY + 2, u * 0.28, u * 0.05, 0, 0, Math.PI * 2); ctx.fill();
+  const hipY = fy - u * 0.92, shY = fy - u * 1.45, headY = fy - u * 1.7;
+  ctx.lineCap = 'round';
+  // pernas
+  ctx.lineWidth = u * 0.11;
+  const legKick = (z === 'pe' || z === 'coxa') ? kick : 0;
+  const run = Math.abs(p.vx) > 0.1 ? Math.sin(g.t * 14) * 0.25 : 0;
+  // perna de trás
+  ctx.strokeStyle = '#c99f7e';
+  ctx.beginPath(); ctx.moveTo(x - f * u * 0.05, hipY);
+  ctx.lineTo(x - f * u * (0.12 + run * 0.4), hipY + u * 0.46);
+  ctx.lineTo(x - f * u * (0.2 + run * 0.6), fy); ctx.stroke();
+  // perna da frente (chuta no pé, levanta o joelho na coxa)
+  ctx.strokeStyle = '#e9c3a0';
+  const hx = x + f * u * 0.05;
+  if (z === 'coxa' && legKick > 0) {
+    const kx = hx + f * u * 0.38 * legKick, ky = hipY + u * (0.46 - 0.3 * legKick);
+    ctx.beginPath(); ctx.moveTo(hx, hipY); ctx.lineTo(kx, ky); ctx.lineTo(kx - f * u * 0.05, ky + u * 0.46); ctx.stroke();
+  } else {
+    const a = 0.12 + run + (z === 'pe' ? legKick * 1.1 : 0);
+    const kx = hx + f * Math.sin(a * 0.7) * u * 0.46, ky = hipY + Math.cos(a * 0.7) * u * 0.46;
+    ctx.beginPath(); ctx.moveTo(hx, hipY); ctx.lineTo(kx, ky);
+    ctx.lineTo(kx + f * Math.sin(a * 1.3) * u * 0.46, ky + Math.cos(a * 1.3) * u * 0.46); ctx.stroke();
+  }
+  // short
+  ctx.fillStyle = dark; ctx.beginPath(); ctx.roundRect(x - u * 0.16, hipY - u * 0.06, u * 0.32, u * 0.24, u * 0.05); ctx.fill();
+  // tronco
+  const lean = z === 'peito' ? kick * 0.12 : z === 'cabeca' ? kick * 0.18 : 0;
+  ctx.fillStyle = col; ctx.beginPath();
+  ctx.roundRect(x - u * 0.17 - f * lean * u * 0.3, shY, u * 0.34, hipY - shY + u * 0.02, u * 0.1); ctx.fill();
+  // braços
+  ctx.strokeStyle = '#e9c3a0'; ctx.lineWidth = u * 0.08;
+  ctx.beginPath(); ctx.moveTo(x, shY + u * 0.08); ctx.lineTo(x - f * u * 0.28, shY + u * 0.42); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(x, shY + u * 0.08); ctx.lineTo(x + f * u * 0.14, shY + u * 0.45); ctx.stroke();
+  // cabeça
+  ctx.fillStyle = '#e9c3a0'; ctx.beginPath(); ctx.arc(x + f * lean * u * 0.4, headY, u * 0.13, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#2a1a10'; ctx.beginPath(); ctx.arc(x + f * lean * u * 0.4, headY - u * 0.03, u * 0.13, Math.PI, 0); ctx.fill();
+  // número
+  ctx.fillStyle = 'rgba(255,255,255,.9)'; ctx.font = `800 ${u * 0.16}px Outfit`; ctx.textAlign = 'center';
+  ctx.fillText(p.side === ME ? '10' : '7', x, shY + u * 0.28);
+  // brilho na zona usada
+  if (kick > 0 && z) {
+    ctx.fillStyle = `rgba(255,210,63,${0.55 * kick})`;
+    ctx.beginPath(); ctx.arc(x + f * C.CONTACT_OFF * S, fy - ZY[z] * u, u * 0.16, 0, Math.PI * 2); ctx.fill();
+  }
+}
+function drawHint() {
+  // zona de contato disponível agora (verde) ou proibida (vermelho)
+  if (!g || g.phase === 'dead' || g.phase === 'over') return;
+  const p = g.players[ME], b = g.ball;
+  const mine = (g.phase === 'possession' && g.r.owner === ME) || (g.phase === 'receive' && g.r.toPlay === ME);
+  if (!mine || b.x > 0) return;
+  const z = F.contactZone(p, b); if (!z) return;
+  const bad = g.phase === 'possession' && g.r.lastPart === z;
+  ctx.strokeStyle = bad ? '#ff4d4d' : '#5dff9a'; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.arc(X(b.x), Y(b.y), C.R * S + 5, 0, Math.PI * 2); ctx.stroke();
+  ctx.fillStyle = bad ? '#ff6b6b' : '#8dffb8'; ctx.font = `700 ${Math.max(13, S * 0.17)}px Outfit`; ctx.textAlign = 'center';
+  ctx.fillText(bad ? `${F.LABEL[z]} de novo ✕` : F.LABEL[z], X(b.x), Y(b.y) - C.R * S - 10);
+}
+function drawBall() {
+  if (g.phase === 'idle') return;
+  const b = g.ball, x = X(b.x), y = Y(b.y), r = C.R * S;
+  // sombra no chão ou mesa
+  const sy = Math.abs(b.x) <= C.L ? F.tableY(b.x) : 0, k = Math.max(0.25, 1 - (b.y - sy) / 2);
+  ctx.fillStyle = `rgba(0,0,0,${0.35 * k})`; ctx.beginPath(); ctx.ellipse(x, Y(sy) + 1, r * k, r * 0.25 * k, 0, 0, Math.PI * 2); ctx.fill();
+  const gr = ctx.createRadialGradient(x - r * 0.4, y - r * 0.4, r * 0.1, x, y, r);
+  gr.addColorStop(0, '#fff'); gr.addColorStop(1, '#c9d3dc');
+  ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#1d2a36'; const rot = g.t * b.vx * 2;
+  for (let i = 0; i < 5; i++) { const a = rot + i * 1.2566; ctx.beginPath(); ctx.arc(x + Math.cos(a) * r * 0.58, y + Math.sin(a) * r * 0.58, r * 0.2, 0, Math.PI * 2); ctx.fill(); }
+  ctx.beginPath(); ctx.arc(x, y, r * 0.24, 0, Math.PI * 2); ctx.fill();
+}
+function drawFix() {
+  if (fixT <= 0 || !g) return;
+  const p = g.players[ME];
+  ctx.globalAlpha = Math.min(1, fixT * 2);
+  ctx.fillStyle = '#ffd23f'; ctx.font = `700 ${Math.max(13, S * 0.16)}px Outfit, system-ui, sans-serif`; ctx.textAlign = 'center';
+  ctx.fillText('ajuda: ' + fixTxt, X(p.x), Y(2.15));
+  ctx.globalAlpha = 1;
+}
+function drawTouches() {
+  if (!g) return;
+  let side = null, n = 0, min = 1;
+  if (g.phase === 'possession' && !g.r.serveKick) { side = g.r.owner; n = g.r.touches; min = g.r.minTouches; }
+  else if (g.phase === 'receive') { side = g.r.toPlay; n = 0; min = g.r.isServeReturn ? 2 : 1; }
+  if (side === null) return;
+  const cx = X(side * (C.L + 1.2)), cy = Y(2.55);
+  for (let i = 0; i < 3; i++) {
+    ctx.beginPath(); ctx.arc(cx + (i - 1) * 22, cy, 7, 0, Math.PI * 2);
+    ctx.fillStyle = i < n ? (side === ME ? '#3d8bff' : '#ff7a2e') : 'rgba(255,255,255,.18)'; ctx.fill();
+  }
+  ctx.fillStyle = 'rgba(255,255,255,.8)'; ctx.font = '600 12px Outfit'; ctx.textAlign = 'center';
+  ctx.fillText(min === 2 ? 'toques · mín. 2' : 'toques', cx, cy + 22);
+}
+function render() {
+  drawArena(); drawTable();
+  if (!g) { drawIdle(); return; }
+  drawAim();
+  drawPlayer(g.players[BOT], '#ff7a2e', '#7a2e0b');
+  drawPlayer(g.players[ME], '#3d8bff', '#13306b');
+  drawBall(); drawHint(); drawTouches(); drawFix();
+}
+let idleT = 0;
+function drawIdle() {
+  idleT += 0.016;
+  const fake = { x: -0.7 + Math.sin(idleT) * 0.6, y: 1.5 + Math.abs(Math.sin(idleT * 2)) * 0.6, vx: 1 };
+  ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(X(fake.x), Y(fake.y), C.R * S, 0, Math.PI * 2); ctx.fill();
+}
+function updateHud() {
+  $('sc0').textContent = g.score[ME]; $('sc1').textContent = g.score[BOT];
+  $('s0').classList.toggle('on', g.server === ME); $('s1').classList.toggle('on', g.server === BOT);
+}
+
+window.__futmesa = { get g() { return g; }, get T() { return T; }, get tr() { return tr; } };
+// ---------- laço ----------
+let last = performance.now();
+function frame(now) {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  if (g && running && !paused) {
+    const inputs = { [ME]: humanInput(), [BOT]: bot(g, dt * g.cfg.timeScale) };
+    F.step(g, dt, inputs);
+    const batch = g.events.splice(0);
+    handleEvents(batch);
+    if (mode === 'training') trainingTick(dt * g.cfg.timeScale, batch); else updateHud();
+  } else { pressJ = pressC = pressA = false; }
+  if (fixT > 0) fixT -= dt;
+  if (toastT > 0) { toastT -= dt; if (toastT <= 0) $('toast').classList.remove('on'); }
+  ctx.clearRect(0, 0, W, H);
+  render();
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+}

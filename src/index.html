@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Futmesa</title>
+<meta name="claude:search" content="Jogo de futmesa em vista lateral para navegador e celular: você controla um atleta que devolve a bola sobre a mesa curva com pé, coxa, peito e cabeça contra um bot. Segue as regras oficiais de 1 a 3 toques, sem repetir o mesmo membro, sets de 15 pontos. Parecido com teqball e futevôlei de mesa, arte de ginásio noturno.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;700;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: arcade esportivo, ginásio à noite, placar de TV.
+   IDEA: transmissão de um jogo de futmesa — a quadra é a tela inteira.
+   PICTURE: a própria arena (canvas) ocupa tudo; controles flutuam por cima.
+   COLOUR and TYPE: noite azul-petróleo, mesa azul, você em azul elétrico, bot em laranja; Outfit.
+   LAYOUT: canvas full-bleed, placar no topo, botões nos cantos inferiores, overlays centrais. */
+:root{color-scheme:dark;--bg:#0a1622;--ink:#eef4fa;--me:#3d8bff;--bot:#ff7a2e;--acc:#ffd23f;--glass:rgba(10,22,34,.72);--f:Outfit,system-ui,-apple-system,'Segoe UI',sans-serif}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:16px/1.4 var(--f);overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+#cv{position:fixed;inset:0;width:100%;height:100%;display:block}
+.hud{position:fixed;top:max(8px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:10px;background:var(--glass);border-radius:14px;padding:6px 14px;font-weight:700;backdrop-filter:blur(6px)}
+.hud[hidden]{display:none}.hud .n{font-size:26px;font-weight:800;font-variant-numeric:tabular-nums;min-width:1.3em;text-align:center}
+.hud .who{font-size:13px;opacity:.85}.hud .me{color:var(--me)}.hud .bot{color:var(--bot)}
+.srv{width:8px;height:8px;border-radius:50%;background:var(--acc);visibility:hidden}.srv.on{visibility:visible}
+.menu-btn{position:fixed;top:max(8px,env(safe-area-inset-top));right:max(10px,env(safe-area-inset-right));width:44px;height:44px;border-radius:12px;border:0;background:var(--glass);color:var(--ink);font:700 20px var(--f)}
+.toast{position:fixed;top:22%;left:50%;transform:translateX(-50%);background:var(--glass);padding:8px 16px;border-radius:12px;font-weight:700;font-size:17px;opacity:0;transition:opacity .2s;pointer-events:none;text-align:center;max-width:90vw}
+.toast.on{opacity:1}.toast small{display:block;font-weight:500;font-size:13px;opacity:.85}
+</style>
+<canvas id="cv"></canvas>
+<div class="hud" id="hud"><span class="who me">Você</span><span class="srv" id="s0"></span><span class="n me" id="sc0">0</span><span style="opacity:.5">–</span><span class="n bot" id="sc1">0</span><span class="srv" id="s1"></span><span class="who bot">Bot</span></div>
+<button class="menu-btn" id="menuBtn" aria-label="Menu">❚❚</button>
+<div class="toast" id="toast"></div>
+
+<style>
+.pad{position:fixed;bottom:max(12px,env(safe-area-inset-bottom));display:flex;gap:10px;align-items:flex-end}
+.pad.l{left:max(12px,env(safe-area-inset-left))}.pad.r{right:max(12px,env(safe-area-inset-right))}
+.b{width:64px;height:64px;border-radius:50%;border:2px solid rgba(255,255,255,.28);background:rgba(255,255,255,.1);color:var(--ink);font:800 15px var(--f);display:grid;place-items:center;touch-action:none}
+.b.big{width:84px;height:84px;font-size:16px}.b.atk{background:rgba(255,122,46,.32);border-color:rgba(255,122,46,.8)}.b.ctl{background:rgba(61,139,255,.3);border-color:rgba(61,139,255,.8)}
+.b.down{transform:scale(.92);background:rgba(255,255,255,.3)}
+.b span{display:block;font-size:11px;font-weight:500;opacity:.8;margin-top:-14px}
+</style>
+<div class="pad l"><button class="b" id="bL">◀</button><button class="b" id="bR">▶</button></div>
+<div class="pad r"><button class="b" id="bJ">Pulo</button><button class="b big ctl" id="bC">Toque</button><button class="b big atk" id="bA">Ataque</button></div>
+
+<style>
+.ov{position:fixed;inset:0;display:grid;place-items:center;background:rgba(6,14,22,.66);backdrop-filter:blur(4px);padding:16px;overflow:auto}
+.ov[hidden]{display:none}.ov{touch-action:pan-y}
+.card{background:#10283b;border:1px solid rgba(255,255,255,.12);border-radius:20px;padding:20px 22px;width:min(560px,100%);box-shadow:0 20px 60px rgba(0,0,0,.5)}
+.card h1{margin:0 0 4px;font-size:40px;line-height:1.05;font-weight:800;letter-spacing:-.5px}
+.card h1 b{color:var(--acc)}
+.card p{margin:0 0 12px;opacity:.85;font-size:15px}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 12px;align-items:center}
+.row label{font-size:14px;opacity:.8;width:100%}
+.opt{min-height:44px;padding:0 16px;border-radius:12px;border:1px solid rgba(255,255,255,.2);background:transparent;color:var(--ink);font:700 15px var(--f)}
+.opt.sel{background:var(--ink);color:#0a1622}
+.go{width:100%;min-height:52px;border:0;border-radius:14px;background:var(--acc);color:#1a1300;font:800 18px var(--f);margin-top:6px}
+.rules{font-size:13px;opacity:.8;margin:10px 0 0;padding-left:18px}.rules li{margin:2px 0}
+.ver{font-size:14px;opacity:.6;font-weight:600}
+.how summary{cursor:pointer;font-size:14px;margin-top:10px;min-height:32px;opacity:.85}
+.startc{width:min(880px,100%)}
+@media (min-width:640px){.startc{display:grid;grid-template-columns:1.1fr 1fr;gap:0 24px;align-items:start}.cb{padding-top:6px}}
+@media (max-height:520px){.card{padding:14px 18px}.card h1{font-size:30px}.card p{font-size:14px;margin-bottom:6px}.row{margin:4px 0 6px;gap:6px}.opt{min-height:40px;padding:0 12px;font-size:14px}.go{min-height:46px}.ov{place-items:start center}.fb h2{margin:6px 0 2px}textarea{min-height:48px}.fb .q{display:grid;grid-template-columns:170px minmax(0,1fr);align-items:center;gap:8px}.fb .q .row{margin:2px 0}.fb h1{font-size:26px}.fb{width:min(900px,100%)}textarea{min-height:44px}.fb .q h2{font-size:14px}}
+.rot{display:none;font-size:13px;color:var(--acc);margin-top:8px}
+@media (orientation:portrait) and (max-width:700px){.rot{display:block}}
+</style>
+<div class="ov" id="start">
+  <div class="card startc">
+    <div class="ca">
+      <h1>Fut<b>mesa</b> <small class="ver">v0.2.5 alpha</small></h1>
+      <p>Devolva a bola sobre a mesa curva com pé, coxa, peito e cabeça, sem as mãos.</p>
+      <div class="row"><label>Adversário</label><button class="opt" data-lv="facil">Fácil</button><button class="opt sel" data-lv="medio">Médio</button><button class="opt" data-lv="dificil">Difícil</button></div>
+      <div class="row"><label>Regras</label><button class="opt sel" data-ru="oficial">Oficial · 15</button><button class="opt" data-ru="lazer">Lazer · 11</button></div>
+      <div class="row"><label>Posicionamento</label><button class="opt sel" data-as="1">Automático</button><button class="opt" data-as="0">Manual</button></div>
+      <div class="row"><label>Ajuda nas regras (corrige membro repetido, 3º toque e recepção do saque)</label><button class="opt sel" data-rh="1">Ligada</button><button class="opt" data-rh="0">Desligada · regra pura</button></div>
+    </div>
+    <div class="cb">
+      <div class="row"><label for="nick">Seu apelido (opcional)</label><input id="nick" maxlength="24" autocomplete="off" placeholder="como seus amigos te chamam"></div>
+      <div class="two"><button class="go alt" id="trainBtn">Treino rápido</button><button class="go" id="goBtn">Jogar</button></div>
+      <p class="first" id="firstTip">Primeira vez? Faça o treino: leva cerca de 1 minuto.</p>
+      <details class="how"><summary>Como jogar e regras</summary>
+      <ul class="rules">
+        <li><b>Toque</b> levanta a bola para você; <b>Ataque</b> manda para o outro lado.</li>
+        <li>A bola quica 1 vez no seu campo antes do 1º toque. De 1 a 3 toques por lado; na recepção do saque, mínimo 2.</li>
+        <li>Nunca o mesmo membro duas vezes seguidas: anel verde = toque válido, vermelho = proibido.</li>
+        <li>◀ ▶ andam. No automático, ao soltar, o atleta volta a se posicionar sozinho. Segurar ◀ ou ▶ na hora do Ataque mira fundo ou curta. Teclado: setas, W pula, J toque, K ataque.</li>
+        <li>Com a ajuda ligada, um toque que seria falta vira o toque válido mais próximo (ex.: peito no lugar de cabeça) e o aviso aparece acima do atleta.</li>
+        <li>Oficial: UFFB 2020/21, set de 15 e quem pontua saca. Lazer: set de 11, saque alterna a cada 2 pontos.</li>
+      </ul></details>
+      <p class="priv">Este alpha registra as estatísticas de cada partida e seu feedback (com o apelido, se você puser) numa planilha do desenvolvedor, para melhorar o jogo.</p>
+      <div class="rot">Gire o celular para jogar na horizontal.</div>
+    </div>
+  </div>
+</div>
+<style>
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}.go.alt{background:transparent;color:var(--ink);border:2px solid var(--acc)}
+.three{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:12px}.go.wa{display:grid;place-items:center;text-decoration:none;background:transparent;color:var(--ink);border:2px solid #25d366;font-size:16px}.go.wa.prime{background:#25d366;color:#062b14}#sumBox[hidden]{display:none}
+@media (max-width:560px){.three{grid-template-columns:1fr}}
+.first{font-size:13px;color:var(--acc);margin:8px 0 0}.priv{font-size:12px;opacity:.6;margin:10px 0 0}
+input,textarea{width:100%;min-height:44px;border-radius:12px;border:1px solid rgba(255,255,255,.25);background:rgba(255,255,255,.06);color:var(--ink);font:16px var(--f);padding:8px 12px}
+textarea{min-height:56px;height:56px;resize:vertical}@media (max-height:520px){textarea{min-height:42px;height:42px}}
+.coach{position:fixed;top:calc(max(8px,env(safe-area-inset-top)) + 58px);left:50%;transform:translateX(-50%);background:rgba(255,210,63,.95);color:#1a1300;border-radius:14px;padding:8px 16px;text-align:center;font-weight:800;font-size:17px;max-width:92vw}
+.coach small{display:block;font-weight:500;font-size:13px}.coach[hidden]{display:none}
+.skip{position:fixed;top:max(8px,env(safe-area-inset-top));left:max(10px,env(safe-area-inset-left));min-height:44px;padding:0 14px;border-radius:12px;border:0;background:var(--glass);color:var(--ink);font:700 14px var(--f)}.skip[hidden]{display:none}
+.fb h2{font-size:15px;margin:12px 0 4px;font-weight:700;opacity:.9}
+.stat{font-size:13px;opacity:.75;margin:6px 0 0}.ok{color:#8dffb8}
+</style>
+<div class="coach" id="coach" hidden></div>
+<button class="skip" id="skipBtn" hidden>Pular treino</button>
+<div class="ov" id="rotate" hidden><div class="card" style="text-align:center"><h1 style="font-size:64px">⟳</h1><p style="font-size:18px">Gire o celular para a horizontal para jogar.</p><p class="stat">O jogo continua de onde parou.</p></div></div>
+<div class="ov" id="end" hidden><div class="card fb">
+  <h1 id="endT">Fim</h1><p id="endP"></p>
+  <div id="fbBox">
+    <div class="q"><h2><label for="nick2">Quem jogou?</label></h2><div class="row"><input id="nick2" maxlength="24" autocomplete="off" placeholder="seu apelido"></div></div>
+    <div class="q"><h2>A dificuldade estava…</h2><div class="row" data-q="dif"><button class="opt" data-v="facil">Fácil demais</button><button class="opt" data-v="ok">Na medida</button><button class="opt" data-v="dificil">Difícil demais</button></div></div>
+    <div class="q"><h2>Os controles responderam…</h2><div class="row" data-q="ctl"><button class="opt" data-v="bem">Bem</button><button class="opt" data-v="atraso">Às vezes atrasam</button><button class="opt" data-v="ruim">Mal</button></div></div>
+    <div class="q"><h2>Jogaria de novo?</h2><div class="row" data-q="again"><button class="opt" data-v="sim">Sim</button><button class="opt" data-v="talvez">Talvez</button><button class="opt" data-v="nao">Não</button></div></div>
+    <h2><label for="fbTxt">O que mais irritou ou faltou? (opcional)</label></h2><textarea id="fbTxt" maxlength="600"></textarea>
+  </div>
+  <p class="stat ok" id="autoNote" hidden>A partida já foi registrada automaticamente. Suas respostas vão junto ao tocar em Jogar de novo.</p>
+  <p class="stat" id="dbNote" hidden>Para o Bernardo receber seu feedback, mande pelo WhatsApp: os dados da partida vão juntos.</p>
+  <div class="three"><a class="go wa" id="waBtn" href="https://wa.me/" target="_blank" rel="noopener">Mandar pelo WhatsApp</a><button class="go alt" id="copyBtn">Copiar resumo</button><button class="go" id="againBtn">Jogar de novo</button></div>
+  <textarea id="sumBox" hidden readonly></textarea>
+  <p class="stat" id="fbStat"></p>
+</div></div>
+
+<script>/*CORE*/</script>
+<script>/*AI*/</script>
+<script>/*GAME*/</script>
+</body>
+</html>

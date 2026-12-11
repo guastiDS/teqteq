@@ -1,0 +1,97 @@
+# Changelog — Futmesa
+
+Métricas do judge: `node src/sim.js 300 <esq> <dir>` (5 seeds × 60 pontos).
+"humano:σ" = humano sintético (posicionamento assistido + erro de timing ~N(0,σ) em segundos).
+
+## v0.2.4 — 2026-12-11
+**Correção de atribuição:** a partida v0.2.2 (15×11, aparelho p3bz) foi de um **amigo**, não do Bernardo, apesar do apelido "Miguel" no resumo. Provável causa: o campo mostrava "ex.: Miguel" e aceitava autopreenchimento.
+- Histórico real do Bernardo contra o médio: 2×14 (retrato, abandonou) → 15×9.
+- Amigo 1 contra o médio: 15×11, logo de cara.
+- O que a v0.2.3 concluiu sobre apertos tardios, ajuda e bola na própria mesa continua valendo, mas descreve o amigo, não o Bernardo.
+
+**Mudanças**
+- Placeholder neutro e sem autopreenchimento no apelido.
+- Campo "Quem jogou?" na tela de fim, que vai junto no resumo.
+- O resumo traz o código do aparelho (4 primeiros caracteres do pid). As análises passam a usar o pid, com rótulos em `data/jogadores.json`.
+
+## v0.2.3 — 2026-12-11
+**Motivado pela 3ª telemetria real** (Miguel, v0.2.2, médio, 15×11 vitória, 3,9 min):
+- O "46% de apertos sem pegar a bola" estava inflado pela métrica: 52 dos 80 registrados foram apertos fora de jogo (24 esperando o saque, 28 depois do ponto).
+- Em jogo, foram 28 apertos perdidos contra 112 contatos (cerca de 20%). Desses: 15 com a bola já atrás do ponto de contato (aperto tardio), 7 antes do quique, 3 fora do alcance lateral, 2 com a bola longe à frente e 1 cedo.
+- A ajuda corrigiu 25 toques (13 de cabeça → peito). Erros de "mesmo membro" zeraram.
+- Pontos perdidos: 4 não devolveu, 4 bola na própria mesa, 2 bola no chão, 1 bola bateu na mesa. Saque (agora correto): venceu 8/15 sacando e 7/11 recebendo.
+- Contatos: peito 60, cabeça 42, coxa 9, pé 1.
+
+**Mudanças**
+- Tolerância a aperto tardio: o alcance para trás do ponto de contato ganhou +0,25 m.
+- O toque de controle nunca joga a bola para cima da própria mesa: o alvo fica além do fundo (|x| ≥ L + 0,25).
+- Qualquer botão saca (antes, só o Ataque).
+- Métrica: swings e whiffs só contam em jogo (posse, recepção, voo); os apertos fora de jogo ficam em `idlePresses`.
+- Bots: médio (miss 0,15 → 0,11; aimNoise 0,34 → 0,30), difícil (miss 0,10 → 0,06; aimNoise 0,22 → 0,18).
+
+**Judge**
+- Bots médio × médio: 53% para a esquerda, 4,8 passadas por ponto, 0 erros de invariante.
+- Humano sintético 0,10 contra fácil, médio e difícil: 92,5%, 84,5% e 78,5%. Ele **saturou** (com ajuda e alcance para trás quase não erra) e não serve mais para calibrar. Próximo passo: um humano sintético com tempo de reação e erros de decisão. Até lá, a calibração vem da telemetria real.
+
+**Errata:** a linha "médio × médio 6,13 passadas" da v0.2 foi medida antes da recalibração dos bots. Medindo de novo as versões arquivadas v0.2, v0.2.1 e v0.2.2, o valor correto é 3,15 passadas, com "bola no chão" em 34% dos pontos.
+
+**Histórico real:** ver correção na v0.2.4 (a partida 15×11 foi de um amigo).
+
+## v0.2.2 — 2026-12-11
+**Motivado pela 2ª telemetria real** (Miguel, v0.2.1, médio, 15×9 vitória, 3,4 min, celular deitado 780×360):
+- Todos os 9 pontos perdidos foram erros na própria posse: 8 "bola no chão" + 1 "bola na própria mesa". Bot não ganhou nenhum ponto atacando.
+- Apertos sem pegar a bola: 34% (46/136), contra 19% na v0.2. Feedback: controles "às vezes atrasam"; "o jogo impede a falta com dois toques pelo mesmo membro".
+- Hipótese: a assistência da v0.2.1 *ignorava* o toque ilegal → aperto sem efeito = sensação de atraso → bola cai.
+- Bug encontrado: campo `s` (quem sacava) era gravado após o ponto (= vencedor, na regra oficial). Corrigido; dados de `s` da v0.2/v0.2.1 são inválidos.
+- Contatos: peito 49, cabeça 32, coxa 9, pé 0.
+
+**Mudanças**
+- Ajuda nas regras agora *corrige* em vez de ignorar: membro repetido → membro vizinho válido; 3º toque → vira ataque; recepção do saque com ataque no 1º toque → vira controle. Aviso "ajuda: peito no lugar de cabeça" acima do atleta.
+- "Ajuda nas regras" virou opção separada do posicionamento (Ligada / Desligada · regra pura).
+- Telemetria: sacador no início do ponto; `whiffLog` [dx, h, vy, fase] para classificar aperto cedo/tarde/longe; `fixes` e `fixLog` das correções.
+
+**Judge**: humano:0.10 × fácil 89,3% · médio 74,3% · difícil 63,8%; bots médio×médio sem viés; 0 erros. Teste de unidade da correção: cabeça repetida → peito; 3º toque controle → ataque.
+
+## v0.2.1 — 2026-12-11
+**Motivado pela 1ª telemetria real** (1 partida, médio, 2×14, abandonada, celular em retrato 360×621):
+- 6/14 pontos perdidos por "mesmo membro (cabeça)", 2/14 por tocar antes do quique; 19% de apertos sem pegar a bola; 52% dos contatos de cabeça.
+- Queixa: "não consigo andar bem com o boneco" → no automático ◀ ▶ só miravam.
+
+**Mudanças**
+- ◀ ▶ sempre andam; no automático, ao soltar, o atleta volta a se posicionar sozinho. Mira = seta segurada no Ataque.
+- Assistência do automático: o toque não encosta na bola quando seria falta (mesmo membro, antes do quique, 4º toque). Manual = regra pura.
+- Celular em retrato: jogo pausa com aviso "gire o celular".
+- Feedback de amigos: link público não grava no banco (visitante não escreve) → botão "Mandar pelo WhatsApp" com os dados embutidos (FM<versão>:base64). Decodificador: `tools/decode.py`.
+
+**Judge** (humano sintético agora com a assistência ligada)
+| Confronto | Humano vence | Passadas/ponto |
+|---|---|---|
+| humano:0.10 × fácil | 85,8% | 2,83 |
+| humano:0.10 × médio | 73,3% | 5,08 |
+| humano:0.10 × difícil | 57,0% | 8,42 |
+Nota: o humano sintético superestima um iniciante real (Bernardo fez 2×14 no médio). Níveis mantidos; recalibrar com dados reais.
+
+## v0.2 — 2026-12-11 (alpha para amigos)
+**Mudanças**
+- Presets de regra: Oficial (UFFB 2020/21, set de 15, quem pontua saca) e Lazer (set de 11, saque alterna a cada 2).
+- Modo treino guiado (4 etapas: receber, devolver, combo de 3, mira).
+- Janela de toque 0,24→0,30 s; alcance 0,42→0,48 m (cabeça 0,30→0,34); saque aceita toque antecipado.
+- Velocidade do jogo por nível: fácil 0,70 · médio 0,76 · difícil 0,82 (era 0,78 fixo).
+- Bots recalibrados (react/speed/err/aggr/aimNoise/miss).
+- Telemetria por partida (db `matches/`): placar, pontos (motivo, passadas, duração, sacador),
+  swings, whiffs, contatos por membro, faltas do jogador, treino, feedback. Fallback: "Copiar resumo".
+- Pausa ao sair do app, tela cheia + trava horizontal (quando o navegador deixa), vibração no toque.
+
+**Judge**
+| Confronto | Humano vence | Passadas/ponto | Meta |
+|---|---|---|---|
+| humano:0.10 × fácil | 63,8% | 2,38 | ~65% |
+| humano:0.10 × médio | 50,8% | 3,50 | ~50% |
+| humano:0.10 × difícil | 26,8% | 4,63 | ~30% |
+| médio × médio | 49,3% esq. | 6,13* | sem viés de lado |
+Invariantes: 0 erros (inclui serveRule=alt2).
+
+## v0.1 — 2026-12-11
+- Core: física 2D (mesa curva 2,75 m, queda 17 cm, rede 16 cm), máquina de regras, bot básico, judge.
+**Judge:** médio × médio — 50% esq., 6,4–6,8 passadas/ponto, 0 erros.
+Calibração v0.1 vs humano sintético (medida depois): fácil 87–93% · médio 28–35% · difícil 12–14% (curva desequilibrada).
