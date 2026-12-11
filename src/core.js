@@ -100,35 +100,50 @@ const FutmesaCore = (() => {
   // ---------- Toques ----------
   // Golpes especiais (modo realista): bola mais rápida/rasante, porém menos precisa
   const MOVES = {
-    bicicleta: { part: 'pe', margin: 0.02, sig: 0.085, vx: 7.6 },
-    peixinho: { part: 'cabeca', margin: 0.04, sig: 0.075, vx: 7.0 },
-    chute: { part: 'pe', margin: 0.03, sig: 0.07, vx: 6.6 },
+    bicicleta: { part: 'pe', margin: 0.05, sig: 0.085, vx: 7.6 },
+    peixinho: { part: 'cabeca', margin: 0.08, sig: 0.075, vx: 7.0 },
+    chute: { part: 'pe', margin: 0.12, sig: 0.06, vx: 6.6 },
   };
-  function attackVelocity(bx, by, side, aim, zone, rand, move) {
+  // a trajetória passa limpa pela própria mesa (tampo e quina) até a rede?
+  function clearsOwnTable(bx, by, vx, vy, t0) {
+    for (let k = 1; k <= 30; k++) {
+      const t = (t0 * k) / 30, x = bx + vx * t, y = by + vy * t - 0.5 * C.G * t * t;
+      if (Math.abs(x) <= C.L + C.R && y < tableY(clamp(x, -C.L, C.L)) + C.R + 0.04) return false;
+    }
+    return true;
+  }
+  function attackVelocity(bx, by, side, aim, zone, rand, move, q = 0.7) {
     const tx = -side * C.L * (0.2 + 0.6 * clamp(aim, 0, 1));
     const ty = tableY(tx) + C.R;
     const margin = move ? MOVES[move].margin : ({ cabeca: 0.1, peito: 0.18, coxa: 0.28, pe: 0.32 }[zone] ?? 0.3);
     let out = null;
+    let ha = 0;
     if (move) { // tiro rasante: fixa a velocidade horizontal e acha o vy que cai no alvo, reduzindo até passar a rede
-      for (let sp = MOVES[move].vx; sp >= 4.5 && !out; sp -= 0.25) {
+      const vmax = MOVES[move].vx * (0.85 + 0.15 * q);
+      for (let sp = vmax; sp >= 4.5 && !out; sp -= 0.25) {
         const vx = -side * sp, T = Math.abs(tx - bx) / sp;
         const vy = (ty - by + 0.5 * C.G * T * T) / T;
         const t0 = (0 - bx) / vx, y0 = by + vy * t0 - 0.5 * C.G * t0 * t0;
-        if (t0 > 0 && y0 > NET_TOP + C.R + MOVES[move].margin) out = { vx, vy };
+        if (!(t0 > 0 && y0 > NET_TOP + C.R + MOVES[move].margin)) continue;
+        if (clearsOwnTable(bx, by, vx, vy, t0)) out = { vx, vy };
       }
     }
-    let ha = Math.max(by + 0.05, NET_TOP + C.R + margin);
-    for (let k = 0; k < 30 && !(move && out); k++) {
+    ha = Math.max(by + 0.05, NET_TOP + C.R + margin);
+    const flatOk = !!out;
+    if (!flatOk) { move = null; ha = Math.max(by + 0.05, NET_TOP + C.R + ({ cabeca: 0.1, peito: 0.18, coxa: 0.28, pe: 0.32 }[zone] ?? 0.3)); } // rasante impossível: vira ataque normal
+    for (let k = 0; k < 30 && !flatOk; k++) {
       const vy0 = Math.sqrt(2 * C.G * Math.max(0.001, ha - by));
       const t1 = vy0 / C.G, t2 = Math.sqrt(2 * Math.max(0.001, ha - ty) / C.G), T = t1 + t2;
       const vx = (tx - bx) / T, t0 = (0 - bx) / vx;
       const y0 = by + vy0 * t0 - 0.5 * C.G * t0 * t0;
       out = { vx, vy: vy0 };
-      if (t0 < 0 || t0 > T || y0 > NET_TOP + C.R + 0.05) break;
+      const netOk = t0 < 0 || t0 > T || y0 > NET_TOP + C.R + 0.05;
+      if (netOk && (t0 < 0 || clearsOwnTable(bx, by, vx, vy0, Math.min(t0, T)))) break;
       ha += 0.07;
     }
-    const sig = move ? MOVES[move].sig : ({ pe: 0.05, coxa: 0.04, peito: 0.045, cabeca: 0.065 }[zone] ?? 0.05);
+    const sig = move ? MOVES[move].sig * (1.6 - q) : ({ pe: 0.05, coxa: 0.04, peito: 0.045, cabeca: 0.065 }[zone] ?? 0.05);
     out.vx *= 1 + sig * rand.normal(); out.vy *= 1 + 0.6 * sig * rand.normal();
+    out.move = move;
     return out;
   }
   function controlVelocity(b, p, rand) {
@@ -141,6 +156,15 @@ const FutmesaCore = (() => {
     let vx = (targetX - b.x) / (t1 + t2);
     vx += 0.12 * rand.normal(); // imprecisão
     return { vx, vy: vy0 * (1 + 0.03 * rand.normal()) };
+  }
+  // Qualidade do contato (0..1): quão centrada a bola está no ponto ideal do golpe
+  function contactQuality(p, b, zone) {
+    const cx = p.x + p.face * C.CONTACT_OFF, rel = Math.abs((b.x - cx) * p.face);
+    const reach = (zone === 'cabeca' ? C.HEAD_REACH : C.REACH) + C.R;
+    const zz = C.ZONES.find((z) => z[0] === zone) || C.ZONES[2];
+    const mid = (zz[1] + zz[2]) / 2, half = (zz[2] - zz[1]) / 2, h = b.y - p.y;
+    const qh = 1 - Math.min(1, rel / reach), qv = 1 - Math.min(1, Math.abs(h - mid) / (half + 0.15));
+    return Math.max(0, Math.min(1, 0.6 * qh + 0.4 * qv));
   }
   function contactZone(p, b) {
     const cx = p.x + p.face * C.CONTACT_OFF, h = b.y - p.y;
@@ -219,10 +243,10 @@ const FutmesaCore = (() => {
     }
   }
 
-  function onTouch(g, side, zone, move) {
+  function onTouch(g, side, zone, move, q) {
     const r = g.r;
     g.stats.touches++;
-    emit(g, { type: 'touch', side, zone, move: move || null });
+    emit(g, { type: 'touch', side, zone, move: move || null, q: q == null ? null : +q.toFixed(2) });
     if (g.phase === 'possession') {
       if (side !== r.owner) return fault(g, side, 'Tocou na bola do adversário');
       if (r.serveKick) return fault(g, side, 'Dois toques no saque');
@@ -390,10 +414,13 @@ const FutmesaCore = (() => {
         else if (zone === 'pe') move = 'chute';
         if (move && g.phase === 'possession' && g.r.owner === s && MOVES[move].part === g.r.lastPart && move !== 'chute') move = null;
       }
-      const part = move ? MOVES[move].part : zone;
+      const q = contactQuality(p, b, zone);
+      let part = move ? MOVES[move].part : zone;
+      const v = kind === 'attack' ? attackVelocity(b.x, b.y, s, sw.aim, part, g.rand, move, q) : controlVelocity(b, p, g.rand);
+      if (move && !v.move) { move = null; part = zone; } // golpe impossível daqui: toque normal com o membro real
       p.swing = null; p.cd = C.CONTACT_CD; p.lastZone = part; p.flash = move ? 0.6 : 0.3; p.move = move;
-      const ok = onTouch(g, s, part, move);
-      const v = kind === 'attack' ? attackVelocity(b.x, b.y, s, sw.aim, part, g.rand, move) : controlVelocity(b, p, g.rand);
+      p.hit = { x: b.x, y: b.y, q };
+      const ok = onTouch(g, s, part, move, q);
       b.vx = v.vx; b.vy = v.vy; b._edgeHit = false;
       if (!ok) return;
     }
@@ -438,6 +465,6 @@ const FutmesaCore = (() => {
     emit(g, { type: 'launch', to: toSide });
   }
 
-  return { C, NET_TOP, LABEL, tableY, createGame, step, predict, contactZone, stepBall, rng, launch, wouldFault, assistFix };
+  return { C, NET_TOP, LABEL, contactQuality, tableY, createGame, step, predict, contactZone, stepBall, rng, launch, wouldFault, assistFix };
 })();
 if (typeof module !== 'undefined') module.exports = FutmesaCore;

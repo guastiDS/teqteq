@@ -3,6 +3,43 @@
 Métricas do judge: `node src/sim.js 300 <esq> <dir>` (5 seeds × 60 pontos).
 "humano:σ" = humano sintético (posicionamento assistido + erro de timing ~N(0,σ) em segundos).
 
+## v0.2.8 — 2026-12-11
+**Motivado pela partida do Bernardo** (v0.2.6, computador, médio, 17×15 vitória, 10 min, 7% de apertos perdidos, 14 golpes: 10 peixinhos e 4 bicicletas):
+- 13 dos 15 pontos perdidos foram erros dele no ataque: 8 bolas fora e 5 na própria mesa. O bot quase não ganhou ponto atacando.
+- Feedback: "bicicleta/peixinho às vezes partem do meio do corpo; não está calibrado de onde sai o toque nem como ajuda ou atrapalha a trajetória".
+
+**Diagnóstico (Monte Carlo, 1.000 golpes por tipo, v0.2.7)**
+- Acerto: bicicleta 85%, peixinho 70%, **chute forte 39%**.
+- Chute forte: 31% batia na quina da própria mesa e 12% na própria mesa. Causas:
+  1. A checagem de trajetória via só o tampo, não a quina.
+  2. Bug: o arco de reserva parava na 1ª iteração.
+  3. De uma bola quase no chão não existe rasante, mas o jogo aplicava rótulo e imprecisão de golpe mesmo assim.
+- A precisão não dependia de como a bola foi pega, então golpe bom e golpe ruim eram iguais.
+
+**Mudanças**
+- Checagem de trajetória limpa (tampo + quina) para todos os ataques.
+- O golpe só existe se o rasante for fisicamente possível; se não, vira ataque normal (sem rótulo e sem penalidade).
+- **Qualidade do contato** (0–1, centralização horizontal 60% + vertical 40%):
+  - imprecisão × (1,6 − q);
+  - velocidade × (0,85 + 0,15 q);
+  - rótulo "PERFEITO" (q ≥ 0,7) ou "TORTO" (q < 0,4).
+- Folga sobre a rede recalibrada:
+  - bicicleta 0,05 m (σ 0,085);
+  - peixinho 0,08 m (σ 0,075);
+  - chute forte 0,12 m (σ 0,06).
+- Animação alinhada: a ponta do golpe (pé na bicicleta, cabeça no peixinho) vai até onde a bola estava.
+- Telemetria: cada ponto registra os golpes do jogador e a qualidade (`m: "b9 p6"`).
+
+**Judge (Monte Carlo, acerto por qualidade q baixa / média / alta)**
+
+| Golpe | v0.2.7 | v0.2.8 | q baixa | q média | q alta |
+|---|---|---|---|---|---|
+| Bicicleta | 85% | 86% | 78% | 86% | 92% |
+| Peixinho | 70% | 81% | 69% | 77% | 89% |
+| Chute forte | 39% | 81% | 69% | 79% | 90% |
+
+Bots médio × médio inalterados (53% esq., 4,8 passadas por ponto, 0 erros). Teste de unidade da ajuda nas regras: ok.
+
 ## v0.2.7 — 2026-12-11
 **Feedback do Bernardo**
 - "Na hora do saque o boneco fica mexendo as pernas": o posicionamento automático empurrava o sacador contra a linha de saque, e a animação de corrida rodava parada.
