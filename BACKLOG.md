@@ -74,3 +74,7 @@ Direção do Bernardo, nas palavras dele:
 - Tom de quem está construindo e aprendendo junto; o resultado do A/B fica para o post 2.
 
 Materiais já prontos para apoiar: GIF (itch/futmesa_rei_da_mesa.gif), EXPERIMENTO_v04.md (planejamento + pré-mortem), CHANGELOG (15+ versões em um dia), casos reais de decisão por dado (modo Oficial sem nenhuma partida terminada → Rápido como padrão; bicicleta caindo para o lado errado, corrigida pelo feedback).
+
+## Feedback de jogabilidade — 14/12/2026 (Bernardo, v0.4 no itch)
+- **Controle de força e de onde a bola cai:** dar "deixadinha" (bola curta, sem força) e conseguir escolher o ponto de queda. Ideia: força/alcance proporcional ao tempo de toque, ou ao gesto (toque curto = deixadinha, longo = bomba).
+- **Timing gera força:** quanto mais certo o momento e a altura da bola para aquele ataque, mais força (e precisão). Já existe a "qualidade de contato" (q) nos golpes especiais; estender para o ataque normal e mostrar o feedback ("no tempo!").
