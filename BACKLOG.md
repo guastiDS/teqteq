@@ -78,3 +78,13 @@ Materiais já prontos para apoiar: GIF (itch/futmesa_rei_da_mesa.gif), EXPERIMEN
 ## Feedback de jogabilidade — 14/12/2026 (Bernardo, v0.4 no itch)
 - **Controle de força e de onde a bola cai:** dar "deixadinha" (bola curta, sem força) e conseguir escolher o ponto de queda. Ideia: força/alcance proporcional ao tempo de toque, ou ao gesto (toque curto = deixadinha, longo = bomba).
 - **Timing gera força:** quanto mais certo o momento e a altura da bola para aquele ataque, mais força (e precisão). Já existe a "qualidade de contato" (q) nos golpes especiais; estender para o ataque normal e mostrar o feedback ("no tempo!").
+
+## Roadmap e decisão de publicação — 15/12/2026
+**Decisão do Bernardo:** o post do LinkedIn sai num momento só, já com a **análise do A/B e a melhoria de ML implementada** (mais "state of the art"). O rascunho do post 1 fica guardado como base da abertura.
+
+**Eixo de ML da v0.5** (depois da primeira leitura do A/B):
+1. **Bandit por jogador ("o bot aprende seu ponto fraco"):** cardápio de jogadas (curta, funda, alta, rápida, no peito, na cabeça); Thompson sampling por jogador, com recompensa = erro induzido. O controlador DDA decide *quanto* apertar e o bandit decide *onde*. Pode entrar como 3º braço do teste (fixo × adapt × adapt+bandit) se houver amostra.
+2. **Re-treino semanal com todos os jogadores:** re-estimar β, o peso de cada nível e a dificuldade por tipo de jogada (logística com efeito por jogador); validar contra a versão anterior (log-loss/calibração por ponto); publicar com versão. Ciclo de vida de modelo em produção.
+3. (Vitrine, depois) bot por RL em self-play.
+
+**Risco aceito:** sem o post agora, a amostra depende de divulgação "leve" (amigos, grupos, itch). O prazo do A/B pode esticar; reavaliar na leitura da semana 2.
