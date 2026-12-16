@@ -3,6 +3,12 @@
 Métricas do judge: `node src/sim.js 300 <esq> <dir>` (5 seeds × 60 pontos).
 "humano:σ" = humano sintético (posicionamento assistido + erro de timing ~N(0,σ) em segundos).
 
+## Receptor v2.1 — 2026-12-16 (falso positivo achado no monitoramento)
+- A aba `rejeitados` mostrou 2 envios legítimos de um jogador ("hh") recusados com `status_regrediu`. A causa: quando o celular sai do app, o jogo salva a partida como `abandoned`; se a pessoa volta e continua, o próximo envio chega como `playing`, e a regra de integridade tratou isso como "voltar no tempo".
+- Correção: `abandoned` passa a ser provisório (mesmo nível de `playing`); só `done` é final. O placar continua sem poder diminuir.
+- Impacto: a linha final da partida estava certa (o `done` foi aceito), só perdemos 2 atualizações intermediárias. Teste novo: 33/33.
+- Lição: regra de integridade também tem taxa de falso positivo, e a aba de rejeitados é o monitor que a mede.
+
 ## v0.4.1 — 2026-12-11 · telemetria endurecida (pré-mortem #2, #3 e #4)
 Motivação: o endereço da planilha é público (está no código aberto). Sem segredo possível num cliente público, a defesa é em camadas, como num antifraude.
 

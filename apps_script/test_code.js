@@ -62,6 +62,8 @@ const check = (name, got, want) => { const ok = typeof want === 'function' ? wan
   E.post(base());
   check('sequestrar partida de outro pid', E.post(base({ pid: 'invasor00001', arm: armOf('invasor00001') })), 'rejeitado: match_de_outro_pid');
   E.post(base({ status: 'done', score: [7, 3], dur: 120, points: Array(10).fill({}) }));
+  { const E2 = mkEnv(); E2.post(base({ id: 'retoma000001', status: 'abandoned' }));
+    check('saiu do app (abandoned) e voltou a jogar (playing) é aceito', E2.post(base({ id: 'retoma000001', status: 'playing', score: [3, 1], dur: 40, points: [{}, {}, {}, {}] })), 'ok'); }
   check('status voltar de done para playing', E.post(base({ status: 'playing', score: [7, 3], dur: 120 })), 'rejeitado: status_regrediu');
   check('placar diminuir', E.post(base({ status: 'done', score: [5, 3], dur: 120 })), 'rejeitado: placar_regrediu');
   E.post(base({ id: 'formula00001', nick: '=HYPERLINK("http://x","clique")', fb: { txt: '+cmd|calc' } }));

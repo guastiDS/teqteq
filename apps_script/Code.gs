@@ -30,7 +30,9 @@ const ENUM = {
   arm: ['adapt', 'fixed', undefined], armSrc: ['hash', 'url', 'cfg', undefined],
 };
 const RX = { id: /^[a-z0-9]{8,16}$/, v: /^\d+\.\d+(\.\d+)?$/ };
-const STATUS_RANK = { playing: 0, skipped: 1, abandoned: 1, done: 2 };
+// 'abandoned' é provisório: o jogo marca assim quando o celular sai do app e volta a 'playing' se a pessoa retomar.
+// Só 'done' (e 'skipped' no treino) é final.
+const STATUS_RANK = { playing: 0, abandoned: 0, skipped: 1, done: 2 };
 
 // ---------- entrada ----------
 function doPost(e) {
