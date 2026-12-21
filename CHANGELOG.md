@@ -3,6 +3,19 @@
 Métricas do judge: `node src/sim.js 300 <esq> <dir>` (5 seeds × 60 pontos).
 "humano:σ" = humano sintético (posicionamento assistido + erro de timing ~N(0,σ) em segundos).
 
+## v0.4.2 — 2026-12-21 · onde a bola vai cair
+Pedido do Bernardo: entender onde a bola pode cair na mesa adversária.
+
+**Mudanças**
+- **Zona provável:** quando a bola é sua, aparece na mesa do adversário uma faixa amarela com o ponto mais provável de queda do seu ataque. A faixa é a trajetória prevista ± 1 desvio-padrão do próprio ruído do chute (o mesmo que o motor sorteia), calculada a partir de onde você vai encostar na bola (pé, coxa, peito ou cabeça), e é refeita a cada 0,1 s.
+- **Marcas de mira "curta · meio · fundo"** na mesa adversária, com a opção ativa acesa. Segurar ▶ (rumo à rede) mira curta, ◀ mira fundo, sem direção é meio.
+- **Depois do ataque:** um anel pulsante marca exatamente onde a bola vai quicar (trajetória já definida, sem incerteza).
+
+**Calibração da faixa (Monte Carlo, 10.800 chutes, 4 membros × 3 posições × 3 miras):** 65,6% das bolas caíram dentro da faixa, contra 68% esperados para ± 1σ, ou seja, faixa bem calibrada. 12,4% dos ataques normais saem da mesa (o risco que a faixa não mostra).
+
+**Experimento:** a mudança vale igual para os dois braços do A/B. A análise separa por versão (v0.4.1 × v0.4.2).
+**Limitação:** golpes especiais (bicicleta, peixinho, chute forte) não entram na faixa, porque dependem do pulo/corrida na hora do contato; o anel pós-ataque vale para eles.
+
 ## Receptor v2.1 — 2026-12-16 (falso positivo achado no monitoramento)
 - A aba `rejeitados` mostrou 2 envios legítimos de um jogador ("hh") recusados com `status_regrediu`. A causa: quando o celular sai do app, o jogo salva a partida como `abandoned`; se a pessoa volta e continua, o próximo envio chega como `playing`, e a regra de integridade tratou isso como "voltar no tempo".
 - Correção: `abandoned` passa a ser provisório (mesmo nível de `playing`); só `done` é final. O placar continua sem poder diminuir.

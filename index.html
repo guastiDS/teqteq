@@ -652,7 +652,7 @@ const FutmesaCore = (() => {
     emit(g, { type: 'launch', to: toSide });
   }
 
-  return { C, NET_TOP, LABEL, contactQuality, tableY, createGame, step, predict, contactZone, stepBall, rng, launch, wouldFault, assistFix };
+  return { C, NET_TOP, LABEL, contactQuality, tableY, createGame, step, predict, contactZone, stepBall, rng, launch, wouldFault, assistFix, attackVelocity };
 })();
 if (typeof module !== 'undefined') module.exports = FutmesaCore;
 </script>
@@ -859,7 +859,7 @@ addEventListener('resize', resize); resize();
 const X = (x) => OX + x * S, Y = (y) => FY - y * S;
 
 // ---------- estado ----------
-const VERSION = '0.4.1';
+const VERSION = '0.4.2';
 const DEMO = /[?&]demo=1/.test(location.search); let demoBot = null;
 if (/[?&]clean=1/.test(location.search)) document.documentElement.classList.add('clean'); // captura de capa: sem HUD
 // Origem do link (?src=bola etc.) para separar grupos de jogadores na telemetria
@@ -1182,6 +1182,7 @@ function handleEvents(batch) {
   for (const e of batch) {
     if (e.type === 'touch' && e.side === ME) { buzz(e.move ? 40 : 12); if (T) { T.contacts[e.zone]++; if (e.move) { T.moves = T.moves || {}; T.moves[e.move] = (T.moves[e.move] || 0) + 1; ptMoves.push(e.move[0] + (e.q != null ? Math.round(e.q * 10) : '')); } } }
     if (e.type === 'touch' && e.move) { g.players[e.side].lastMoveBike = e.move === 'bicicleta'; } 
+    if (e.type === 'touch' && e.side === ME && e.kind === 'attack') { const lx = landingX(g.ball.x, g.ball.y, g.ball.vx, g.ball.vy); landFx = lx === null ? null : { x: lx, t: 1.1 }; }
     if (e.type === 'touch' && e.side === ME && mode === 'match') poss.push({ zone: e.zone, move: e.move });
     if (e.type === 'touch' && e.side === ME && e.move && mode === 'match') { const qq = e.q == null ? 0.5 : e.q; feed(MOVE_LABEL[e.move] + (qq >= 0.7 ? ' perfeita' : qq < 0.4 ? ' torta' : ''), qq >= 0.7 ? 10 : qq >= 0.4 ? 5 : 2, qq >= 0.7 ? 'good' : qq < 0.4 ? 'bad' : ''); }
     if (e.type === 'touch' && e.move && DEMO) window.__moves = (window.__moves || []).concat([[+g.t.toFixed(2), e.side, e.move]]);
@@ -1333,13 +1334,64 @@ function drawTable() {
   ctx.fillStyle = 'rgba(200,230,255,.28)'; ctx.fillRect(X(0) - S * 0.03, Y(F.NET_TOP), S * 0.06, S * C.NET_H);
   ctx.fillStyle = '#e8f3ff'; ctx.fillRect(X(0) - S * 0.035, Y(F.NET_TOP) - 2, S * 0.07, 4);
 }
-function drawAim() {
+// ---------- Onde a bola vai cair (v0.5) ----------
+// Antes do ataque: "zona provável" na mesa adversária = trajetória prevista ± 1 desvio-padrão do chute
+// (mesmo ruído que o motor usa), recalculada a cada 0,1 s. Depois do ataque: marca onde a bola VAI quicar.
+const AIM_OPTS = [[0.08, 'curta'], [0.6, 'meio'], [0.95, 'fundo']];
+let zoneCache = null, zoneT = 0, landFx = null;
+function landingX(bx, by, vx, vy) {
+  const tr = F.predict({ x: bx, y: by, vx, vy, held: false }, 2.5);
+  for (const s of tr) { for (const e of s.ev) { if (e === 'table:' + BOT) return s.x; if (e === 'table:' + ME || e === 'floor') return null; } }
+  return null;
+}
+function landingZone(aim) {
+  const plan = AI.planContact(g, ME, g.r.owner === ME ? g.r.lastPart : null, ['peito', 'coxa', 'cabeca', 'pe']);
+  const p = g.players[ME];
+  let zone, bx, by;
+  if (plan) { zone = plan.zone; bx = plan.x + p.face * C.CONTACT_OFF; const zz = C.ZONES.find((z) => z[0] === zone); by = p.y + (zz[1] + zz[2]) / 2; }
+  else if (g.phase === 'possession' && g.r.owner === ME) { bx = g.ball.x; by = g.ball.y; zone = F.contactZone ? (F.contactZone(p, g.ball) || 'peito') : 'peito'; }
+  else return null;
+  const xs = [];
+  for (const [nx, ny] of [[0, 0], [-1, -1], [1, 1], [-1, 1], [1, -1]]) {
+    let k = 0; const rnd = { normal: () => (k++ === 0 ? nx : ny), next: () => 0.5 };
+    const v = F.attackVelocity(bx, by, ME, aim, zone, rnd, null, 0.7, false);
+    const lx = landingX(bx, by, v.vx, v.vy); if (lx !== null) xs.push(lx);
+  }
+  if (!xs.length) return null;
+  return { mid: xs[0], lo: Math.min(...xs), hi: Math.max(...xs), aim };
+}
+function drawAim(dt) {
   if (!g) return;
-  const myBall = (g.phase === 'possession' && g.r.owner === ME) || (g.phase === 'receive' && g.r.toPlay === ME) || (g.phase === 'serve' && g.server === ME);
-  if (!myBall) return;
-  const tx = C.L * (0.2 + 0.6 * aimShow);
-  ctx.fillStyle = 'rgba(255,210,63,.85)';
-  ctx.beginPath(); ctx.ellipse(X(tx), Y(F.tableY(tx)) - 1, S * 0.12, S * 0.035, 0, 0, Math.PI * 2); ctx.fill();
+  const myBall = (g.phase === 'possession' && g.r.owner === ME) || (g.phase === 'receive' && g.r.toPlay === ME) || (g.phase === 'serve' && g.server === ME) || (g.phase === 'flight' && g.r.target === ME);
+  // depois do meu ataque: onde a bola vai quicar
+  if (landFx) {
+    landFx.t -= dt;
+    if (landFx.t <= 0) landFx = null;
+    else {
+      const a = Math.min(1, landFx.t / 0.4), px = X(landFx.x), py = Y(F.tableY(landFx.x)) - 1, r = S * (0.09 + 0.05 * Math.sin(performance.now() / 90));
+      ctx.save(); ctx.globalAlpha = a; ctx.strokeStyle = '#ffd23f'; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.ellipse(px, py, r, r * 0.32, 0, 0, Math.PI * 2); ctx.stroke(); ctx.restore();
+    }
+  }
+  if (!myBall) { zoneCache = null; return; }
+  // marcas de mira (curta · meio · fundo) na mesa do adversário; a ativa fica acesa
+  for (const [a, lab] of AIM_OPTS) {
+    const tx = C.L * (0.2 + 0.6 * a), on = Math.abs(a - aimShow) < 0.01;
+    ctx.save(); ctx.globalAlpha = on ? 0.95 : 0.35; ctx.fillStyle = on ? '#ffd23f' : '#ffffff';
+    ctx.fillRect(X(tx) - 1, Y(F.tableY(tx)) + 3, 2, 7);
+    const fs = Math.max(9, S * 0.065); ctx.font = `600 ${fs}px system-ui`; ctx.textAlign = 'center'; ctx.fillText(lab, X(tx), Y(F.tableY(tx)) + 10 + fs);
+    ctx.restore();
+  }
+  if (g.phase === 'serve') { const tx = C.L * (0.2 + 0.6 * aimShow); ctx.fillStyle = 'rgba(255,210,63,.85)'; ctx.beginPath(); ctx.ellipse(X(tx), Y(F.tableY(tx)) - 1, S * 0.12, S * 0.035, 0, 0, Math.PI * 2); ctx.fill(); return; }
+  zoneT -= dt;
+  if (zoneT <= 0 || !zoneCache || zoneCache.aim !== aimShow) { zoneCache = landingZone(aimShow); zoneT = 0.1; }
+  if (!zoneCache) return;
+  const { lo, hi, mid } = zoneCache, y0 = (x) => Y(F.tableY(x)) - 1;
+  // faixa da zona provável (68%) seguindo a curva da mesa
+  ctx.save(); ctx.globalAlpha = 0.6; ctx.strokeStyle = '#ffd23f'; ctx.shadowColor = '#ffd23f'; ctx.shadowBlur = 8; ctx.lineWidth = Math.max(6, S * 0.07); ctx.lineCap = 'round';
+  ctx.beginPath(); for (let i = 0; i <= 12; i++) { const x = lo + (hi - lo) * i / 12; i ? ctx.lineTo(X(x), y0(x)) : ctx.moveTo(X(x), y0(x)); } ctx.stroke();
+  ctx.shadowBlur = 0; ctx.globalAlpha = 1; ctx.fillStyle = '#fff3c2'; ctx.beginPath(); ctx.ellipse(X(mid), y0(mid), S * 0.07, S * 0.03, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
 }
 const ZY = { pe: 0.2, coxa: 0.68, peito: 1.16, cabeca: 1.7 };
 function drawPlayer(p, col, dark) {
@@ -1555,7 +1607,7 @@ function drawTouches() {
 function render() {
   drawArena(); drawTable();
   if (!g) { drawIdle(); return; }
-  drawAim();
+  drawAim(lastDt);
   drawPlayer(g.players[BOT], '#ff7a2e', '#7a2e0b');
   drawPlayer(g.players[ME], '#3d8bff', '#13306b');
   drawTrail(lastDt); drawBall(); drawHint(); drawTouches(); drawFix(); drawMoveFx(lastDt); drawMoveHint();

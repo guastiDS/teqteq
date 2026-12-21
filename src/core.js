@@ -490,6 +490,6 @@ const FutmesaCore = (() => {
     emit(g, { type: 'launch', to: toSide });
   }
 
-  return { C, NET_TOP, LABEL, contactQuality, tableY, createGame, step, predict, contactZone, stepBall, rng, launch, wouldFault, assistFix };
+  return { C, NET_TOP, LABEL, contactQuality, tableY, createGame, step, predict, contactZone, stepBall, rng, launch, wouldFault, assistFix, attackVelocity };
 })();
 if (typeof module !== 'undefined') module.exports = FutmesaCore;
