@@ -366,7 +366,7 @@ const FutmesaCore = (() => {
     const s = g.server;
     const ps = g.players[s], pr = g.players[-s];
     ps.x = s * (C.L + C.SERVE_LINE + 0.15); pr.x = -s * (C.L + 0.75);
-    for (const p of [ps, pr]) { p.y = 0; p.vy = 0; p.vx = 0; p.swing = null; p.cd = 0; }
+    for (const p of [ps, pr]) { p.y = 0; p.vy = 0; p.vx = 0; p.swing = null; p.cd = 0; p.move = null; p.hit = null; p.down = 0; p.flash = 0; }
     g.ball = { x: ps.x + ps.face * 0.32, y: 0.95, vx: 0, vy: 0, held: true };
     g.phase = 'serve'; g.phaseT = 0;
     g.r = { owner: s, touches: 0, lastPart: null, minTouches: 1, serveKick: false, target: -s, toPlay: null, isServeReturn: false };
@@ -516,7 +516,7 @@ const FutmesaCore = (() => {
     b.held = false; b._edgeHit = false;
     const v = serveVelocity(b.x, b.y, s, 0.55 + 0.3 * g.rand(), g.rand);
     b.vx = v.vx; b.vy = v.vy;
-    p.swing = null; p.cd = C.CONTACT_CD; p.lastZone = 'pe'; p.flash = 0.3;
+    p.swing = null; p.cd = C.CONTACT_CD; p.lastZone = 'pe'; p.flash = 0.3; p.move = null; p.hit = null; // saque é sempre um chute simples
     g.phase = 'possession'; g.phaseT = 0;
     Object.assign(g.r, { owner: s, touches: 1, lastPart: 'pe', serveKick: true, minTouches: 1 });
     emit(g, { type: 'serve', side: s, attempt: g.serveAttempt + 1 });

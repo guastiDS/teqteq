@@ -6,6 +6,7 @@ Métricas do judge: `node src/sim.js 300 <esq> <dir>` (5 seeds × 60 pontos).
 ## v0.4.4 — 2026-12-23
 Feedback do Bernardo: *"Bicicleta não deveria ser possível no saque."*
 - A **recepção do saque** (a primeira posse depois do saque, que já exige 2 toques) não aceita mais golpe especial: nem bicicleta, nem peixinho, nem chute forte. Vale para o jogador e para o bot. A dica "Pulo + Ataque = BICICLETA" também não aparece mais nessa hora.
+- **Bug real achado pelo Bernardo ("bicicleta no saque"):** o motor não fazia golpe no saque, mas o desenho sim. O jogador guardava o último golpe especial do rali anterior (`p.move`), e o saque acendia o "flash" do contato, então a animação da bicicleta (com queda) era reaproveitada no saque. Agora o saque limpa o golpe anterior, e o início de cada ponto zera golpe, queda e flash dos dois jogadores.
 - Teste: 150 pontos bot × bot com repertório 100% de golpes → 104 golpes especiais, 0 na recepção do saque; juiz sem erros de invariante.
 
 ## v0.4.3 — 2026-12-23
