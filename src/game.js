@@ -17,7 +17,7 @@ addEventListener('resize', resize); resize();
 const X = (x) => OX + x * S, Y = (y) => FY - y * S;
 
 // ---------- estado ----------
-const VERSION = '0.4.3';
+const VERSION = '0.4.4';
 const DEMO = /[?&]demo=1/.test(location.search); let demoBot = null;
 if (/[?&]clean=1/.test(location.search)) document.documentElement.classList.add('clean'); // captura de capa: sem HUD
 // Origem do link (?src=bola etc.) para separar grupos de jogadores na telemetria
@@ -692,7 +692,7 @@ function moveHint(dt) {
   if (DEMO) { hintNow = null; return; }
   if (!g || mode !== 'match' || g.phase === 'dead') { hintNow = null; return; }
   const p = g.players[ME], b = g.ball, r = g.r;
-  const mine = (g.phase === 'possession' && r.owner === ME) || (g.phase === 'receive' && r.toPlay === ME);
+  const mine = ((g.phase === 'possession' && r.owner === ME) || (g.phase === 'receive' && r.toPlay === ME)) && !r.isServeReturn;
   if (!mine || b.x > 0) { if (hintHold <= 0) hintNow = null; return; }
   const z = F.contactZone(p, b), h = b.y - p.y, desk = isDesk();
   let k = null;

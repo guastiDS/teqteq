@@ -436,6 +436,8 @@ const FutmesaCore = (() => {
         else if (p.y <= 0.01 && Math.abs(p.vx) > 1.5 && (zone === 'peito' || zone === 'coxa')) move = 'peixinho';
         else if (zone === 'pe') move = 'chute';
         if (move && g.phase === 'possession' && g.r.owner === s && MOVES[move].part === g.r.lastPart && move !== 'chute') move = null;
+        // recepção do saque: sem golpe especial (primeira posse depois do saque é para dominar e armar)
+        if (move && g.r.isServeReturn && (g.phase === 'receive' || (g.phase === 'possession' && g.r.owner === s))) move = null;
       }
       const q = contactQuality(p, b, zone);
       let part = move ? MOVES[move].part : zone;

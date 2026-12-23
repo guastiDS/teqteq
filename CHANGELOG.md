@@ -3,6 +3,11 @@
 Métricas do judge: `node src/sim.js 300 <esq> <dir>` (5 seeds × 60 pontos).
 "humano:σ" = humano sintético (posicionamento assistido + erro de timing ~N(0,σ) em segundos).
 
+## v0.4.4 — 2026-12-23
+Feedback do Bernardo: *"Bicicleta não deveria ser possível no saque."*
+- A **recepção do saque** (a primeira posse depois do saque, que já exige 2 toques) não aceita mais golpe especial: nem bicicleta, nem peixinho, nem chute forte. Vale para o jogador e para o bot. A dica "Pulo + Ataque = BICICLETA" também não aparece mais nessa hora.
+- Teste: 150 pontos bot × bot com repertório 100% de golpes → 104 golpes especiais, 0 na recepção do saque; juiz sem erros de invariante.
+
 ## v0.4.3 — 2026-12-23
 - **"Casquinhou!"**: a bola na borda da mesa ganhou o nome popular (como no pingue-pongue). A regra continua a oficial da FITEQ: a primeira bola na borda repete o ponto, e a segunda seguida vale ponto ("Casquinhou duas vezes"). *Na telemetria, o motivo do ponto mudou de "Segunda bola de borda" para "Casquinhou duas vezes".*
 - **Bug do teclado (feedback do Mumu):** no celular, o teclado cobria o campo de comentário do fim da partida. Agora o formulário ganha espaço para rolar e o campo se centraliza acima do teclado.
