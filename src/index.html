@@ -30,6 +30,7 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:16px/1
 .toast{position:fixed;top:22%;left:50%;transform:translateX(-50%);background:var(--glass);padding:8px 16px;border-radius:12px;font-weight:700;font-size:17px;opacity:0;transition:opacity .2s;pointer-events:none;text-align:center;max-width:90vw}
 .toast.on{opacity:1}
 html.clean .hud,html.clean .pad,html.clean .feed,html.clean #menuBtn,html.clean .coach,html.clean .toast{display:none!important}
+#end{overflow-y:auto;-webkit-overflow-scrolling:touch}#end.kb .fb{margin-bottom:55vh}
 h1 .sub{font-size:.5em;font-weight:600;opacity:.8;letter-spacing:.04em;text-transform:uppercase}
 .feed{position:fixed;left:max(10px,env(safe-area-inset-left));top:calc(max(8px,env(safe-area-inset-top)) + 52px);width:min(190px,26vw);pointer-events:none;font-size:12.5px;z-index:5}
 .feed[hidden]{display:none}

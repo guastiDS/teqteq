@@ -88,3 +88,7 @@ Materiais já prontos para apoiar: GIF (itch/futmesa_rei_da_mesa.gif), EXPERIMEN
 3. (Vitrine, depois) bot por RL em self-play.
 
 **Risco aceito:** sem o post agora, a amostra depende de divulgação "leve" (amigos, grupos, itch). O prazo do A/B pode esticar; reavaliar na leitura da semana 2.
+
+## Feedback 23/12/2026 (Bernardo, v0.4.2) — entra na força por timing da v0.5
+"Ajustar a velocidade da bola quando o chute ou a cabeçada acontecem no tempo exato. **Bola forte = bem no meio da testa. Chute na veia = timing perfeito.**"
+- Usar os nomes populares como feedback na tela: **"Na veia!"** (chute no tempo perfeito) e **"Testada!"** (cabeçada no meio da testa).

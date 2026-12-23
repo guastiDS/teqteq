@@ -30,6 +30,7 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:16px/1
 .toast{position:fixed;top:22%;left:50%;transform:translateX(-50%);background:var(--glass);padding:8px 16px;border-radius:12px;font-weight:700;font-size:17px;opacity:0;transition:opacity .2s;pointer-events:none;text-align:center;max-width:90vw}
 .toast.on{opacity:1}
 html.clean .hud,html.clean .pad,html.clean .feed,html.clean #menuBtn,html.clean .coach,html.clean .toast{display:none!important}
+#end{overflow-y:auto;-webkit-overflow-scrolling:touch}#end.kb .fb{margin-bottom:55vh}
 h1 .sub{font-size:.5em;font-weight:600;opacity:.8;letter-spacing:.04em;text-transform:uppercase}
 .feed{position:fixed;left:max(10px,env(safe-area-inset-left));top:calc(max(8px,env(safe-area-inset-top)) + 52px);width:min(190px,26vw);pointer-events:none;font-size:12.5px;z-index:5}
 .feed[hidden]{display:none}
@@ -455,7 +456,7 @@ const FutmesaCore = (() => {
         if (e.type === 'corner') {
           if (e.side !== r.target) return fault(g, r.owner, 'Bola na lateral da mesa');
           g.lets++;
-          if (g.lets >= 2) { emit(g, { type: 'let', side: r.owner, n: 2 }); return awardPoint(g, r.owner, 'Segunda bola de borda'); }
+          if (g.lets >= 2) { emit(g, { type: 'let', side: r.owner, n: 2 }); return awardPoint(g, r.owner, 'Casquinhou duas vezes'); }
           emit(g, { type: 'let', side: r.owner, n: g.lets });
           g.phase = 'dead'; g.phaseT = 0; g.pending = { replay: true, keepAttempt: true };
           return;
@@ -859,7 +860,7 @@ addEventListener('resize', resize); resize();
 const X = (x) => OX + x * S, Y = (y) => FY - y * S;
 
 // ---------- estado ----------
-const VERSION = '0.4.2';
+const VERSION = '0.4.3';
 const DEMO = /[?&]demo=1/.test(location.search); let demoBot = null;
 if (/[?&]clean=1/.test(location.search)) document.documentElement.classList.add('clean'); // captura de capa: sem HUD
 // Origem do link (?src=bola etc.) para separar grupos de jogadores na telemetria
@@ -1200,7 +1201,7 @@ function handleEvents(batch) {
     if (mode === 'training') continue;
     if (e.type === 'serve') beep(360, 0.07, 0.08, 'triangle');
     if (e.type === 'serveFault') toast('Falta de saque', e.reason + ' · 2ª tentativa');
-    if (e.type === 'let') toast('Bola de borda', e.n >= 2 ? 'Segunda borda vale ponto' : 'Ponto repetido');
+    if (e.type === 'let') toast('Casquinhou!', e.n >= 2 ? 'Segunda bola na borda: ponto' : 'Bola na borda: ponto repetido');
     if (e.type === 'point') {
       const mine = e.winner === ME;
       const crosses = g.stats.crosses - crossesAt;
@@ -1623,6 +1624,15 @@ function updateHud() {
   $('s0').classList.toggle('on', g.server === ME); $('s1').classList.toggle('on', g.server === BOT);
 }
 
+// teclado do celular cobrindo o campo de feedback: dá espaço para rolar e centraliza o campo acima do teclado
+(() => {
+  const box = document.getElementById('fbTxt'), end = document.getElementById('end');
+  if (!box || !end) return;
+  const center = () => { try { box.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (e) { box.scrollIntoView(); } };
+  box.addEventListener('focus', () => { end.classList.add('kb'); setTimeout(center, 300); setTimeout(center, 700); });
+  box.addEventListener('blur', () => end.classList.remove('kb'));
+  if (window.visualViewport) visualViewport.addEventListener('resize', () => { if (document.activeElement === box) center(); });
+})();
 window.__futmesa = { get g() { return g; }, get T() { return T; }, get tr() { return tr; } };
 // ---------- laço ----------
 let last = performance.now(), lastDt = 0.016;

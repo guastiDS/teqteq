@@ -17,7 +17,7 @@ addEventListener('resize', resize); resize();
 const X = (x) => OX + x * S, Y = (y) => FY - y * S;
 
 // ---------- estado ----------
-const VERSION = '0.4.2';
+const VERSION = '0.4.3';
 const DEMO = /[?&]demo=1/.test(location.search); let demoBot = null;
 if (/[?&]clean=1/.test(location.search)) document.documentElement.classList.add('clean'); // captura de capa: sem HUD
 // Origem do link (?src=bola etc.) para separar grupos de jogadores na telemetria
@@ -358,7 +358,7 @@ function handleEvents(batch) {
     if (mode === 'training') continue;
     if (e.type === 'serve') beep(360, 0.07, 0.08, 'triangle');
     if (e.type === 'serveFault') toast('Falta de saque', e.reason + ' · 2ª tentativa');
-    if (e.type === 'let') toast('Bola de borda', e.n >= 2 ? 'Segunda borda vale ponto' : 'Ponto repetido');
+    if (e.type === 'let') toast('Casquinhou!', e.n >= 2 ? 'Segunda bola na borda: ponto' : 'Bola na borda: ponto repetido');
     if (e.type === 'point') {
       const mine = e.winner === ME;
       const crosses = g.stats.crosses - crossesAt;
@@ -781,6 +781,15 @@ function updateHud() {
   $('s0').classList.toggle('on', g.server === ME); $('s1').classList.toggle('on', g.server === BOT);
 }
 
+// teclado do celular cobrindo o campo de feedback: dá espaço para rolar e centraliza o campo acima do teclado
+(() => {
+  const box = document.getElementById('fbTxt'), end = document.getElementById('end');
+  if (!box || !end) return;
+  const center = () => { try { box.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (e) { box.scrollIntoView(); } };
+  box.addEventListener('focus', () => { end.classList.add('kb'); setTimeout(center, 300); setTimeout(center, 700); });
+  box.addEventListener('blur', () => end.classList.remove('kb'));
+  if (window.visualViewport) visualViewport.addEventListener('resize', () => { if (document.activeElement === box) center(); });
+})();
 window.__futmesa = { get g() { return g; }, get T() { return T; }, get tr() { return tr; } };
 // ---------- laço ----------
 let last = performance.now(), lastDt = 0.016;

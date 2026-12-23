@@ -3,6 +3,10 @@
 Métricas do judge: `node src/sim.js 300 <esq> <dir>` (5 seeds × 60 pontos).
 "humano:σ" = humano sintético (posicionamento assistido + erro de timing ~N(0,σ) em segundos).
 
+## v0.4.3 — 2026-12-23
+- **"Casquinhou!"**: a bola na borda da mesa ganhou o nome popular (como no pingue-pongue). A regra continua a oficial da FITEQ: a primeira bola na borda repete o ponto, e a segunda seguida vale ponto ("Casquinhou duas vezes"). *Na telemetria, o motivo do ponto mudou de "Segunda bola de borda" para "Casquinhou duas vezes".*
+- **Bug do teclado (feedback do Mumu):** no celular, o teclado cobria o campo de comentário do fim da partida. Agora o formulário ganha espaço para rolar e o campo se centraliza acima do teclado.
+
 ## v0.4.2 — 2026-12-21 · onde a bola vai cair
 Pedido do Bernardo: entender onde a bola pode cair na mesa adversária.
 

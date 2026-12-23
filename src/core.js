@@ -293,7 +293,7 @@ const FutmesaCore = (() => {
         if (e.type === 'corner') {
           if (e.side !== r.target) return fault(g, r.owner, 'Bola na lateral da mesa');
           g.lets++;
-          if (g.lets >= 2) { emit(g, { type: 'let', side: r.owner, n: 2 }); return awardPoint(g, r.owner, 'Segunda bola de borda'); }
+          if (g.lets >= 2) { emit(g, { type: 'let', side: r.owner, n: 2 }); return awardPoint(g, r.owner, 'Casquinhou duas vezes'); }
           emit(g, { type: 'let', side: r.owner, n: g.lets });
           g.phase = 'dead'; g.phaseT = 0; g.pending = { replay: true, keepAttempt: true };
           return;
