@@ -41,6 +41,37 @@ const FutmesaAI = (() => {
     };
     return st;
   }
+  // Bandit (v0.5) — "o bot aprende seu ponto fraco": Thompson sampling com Beta(α, β) por tipo de bola.
+  // Recompensa da bola k = 1 se o adversário NÃO devolveu (ponto do bot antes de a bola voltar); 0 se voltou ou se o próprio chute errou.
+  // Esquecimento γ por atualização para acompanhar o jogador que melhora. O DDA decide QUANTO apertar; o bandit, ONDE.
+  const SHOTS = ['normal', 'deep', 'short', 'lob', 'power', 'smart'];
+  function betaSample(a, b, rand) { // Beta via duas Gamma (Marsaglia–Tsang)
+    const gam = (k) => {
+      if (k < 1) return gam(k + 1) * Math.pow(rand(), 1 / k);
+      const d = k - 1 / 3, c = 1 / Math.sqrt(9 * d);
+      for (;;) { let x, v; do { x = rand.normal(); v = 1 + c * x; } while (v <= 0); v = v * v * v; const u = rand();
+        if (u < 1 - 0.0331 * x * x * x * x || Math.log(u) < 0.5 * x * x + d * (1 - v + Math.log(v))) return d * v; }
+    };
+    const x = gam(a), y = gam(b); return x / (x + y);
+  }
+  function createBandit(state, seed = 13, gamma = 0.98) {
+    const rand = F.rng(seed);
+    const st = state && state.a ? state : { a: {}, b: {}, n: 0 };
+    for (const k of SHOTS) { if (!(st.a[k] > 0)) st.a[k] = 1; if (!(st.b[k] > 0)) st.b[k] = 1; }
+    return {
+      state: st,
+      choose(allowed) { // allowed: tipos liberados pelo nível atual (o bandit não dá golpe de "difícil" no fácil)
+        let best = 'normal', bv = -1;
+        for (const k of allowed) { const v = betaSample(st.a[k], st.b[k], rand); if (v > bv) { bv = v; best = k; } }
+        return best;
+      },
+      update(k, r) {
+        for (const j of SHOTS) { st.a[j] = 1 + (st.a[j] - 1) * gamma; st.b[j] = 1 + (st.b[j] - 1) * gamma; }
+        if (r) st.a[k] += 1; else st.b[k] += 1; st.n++;
+      },
+      mean(k) { return st.a[k] / (st.a[k] + st.b[k]); },
+    };
+  }
   const ZONE_MID = { pe: 0.28, coxa: 0.68, peito: 1.16, cabeca: 1.68 };
 
   // Onde o jogador deve ficar para pegar a bola numa zona preferida.
@@ -88,13 +119,13 @@ const FutmesaAI = (() => {
     return Math.abs(d) < 0.04 ? 0 : Math.max(-1, Math.min(1, d * 4));
   }
 
-  function createBot(side, level = 'medio', seed = 7) {
+  function createBot(side, level = 'medio', seed = 7, opts = {}) {
     // level: nome ('medio'), número d contínuo, ou função () => d (dificuldade que muda durante a partida)
     const getL = typeof level === 'function' ? () => levelAt(level()) : null;
     let L = typeof level === 'number' ? levelAt(level) : (LEVELS[level] || LEVELS.medio);
     const rand = F.rng(seed);
     let lastPhase = null, reactT = 0, planT = 0, plan = null, serveDelay = 0.7, decided = null, errX = 0;
-    return function think(g, dt) {
+    const think = function think(g, dt) {
       if (getL && g.phase !== lastPhase && g.phase === 'serve') L = getL(); // troca de nível só entre pontos
       const inp = { move: 0, speed: L.speed, aim: 0.6 };
       const p = g.players[side], r = g.r, b = g.ball;
@@ -133,7 +164,10 @@ const FutmesaAI = (() => {
         inp.attack = true;
         // repertório: escolhe o tipo de bola para variar a recepção do adversário
         const mix = L.mix || { normal: 1 }; let u = rand(), shot = 'normal';
-        for (const [k, w] of Object.entries(mix)) { if ((u -= w) < 0) { shot = k; break; } }
+        // 70% das vezes o bandit escolhe; 30% segue o repertório do nível (variedade: o bot não vira máquina de uma jogada só)
+        if (opts.bandit && rand() < 0.7) shot = opts.bandit.choose(Object.keys(mix).filter((k) => mix[k] > 0.02));
+        else for (const [k, w] of Object.entries(mix)) { if ((u -= w) < 0) { shot = k; break; } }
+        think.lastShot = shot;
         const opp = g.players[-side], oppNear = Math.abs(opp.x) - C.L < 0.9;
         inp.aim = shot === 'deep' ? 0.92 + 0.06 * rand() : shot === 'short' ? 0.03 + 0.08 * rand()
           : shot === 'smart' ? (oppNear ? 0.93 : 0.05) : clamp01(0.6 + L.aimNoise * rand.normal());
@@ -144,6 +178,7 @@ const FutmesaAI = (() => {
       decided = null;
       return inp;
     };
+    return think;
   }
   const clamp = (v) => Math.max(-1, Math.min(1, v));
   const clamp01 = (v) => Math.max(0, Math.min(1, v));
@@ -178,6 +213,6 @@ const FutmesaAI = (() => {
       return inp;
     };
   }
-  return { createBot, createHumanProxy, assistMove, assistTarget, planContact, LEVELS, levelAt, speedAt, createDDA, LV_D, BETA };
+  return { createBot, createHumanProxy, assistMove, assistTarget, planContact, LEVELS, levelAt, speedAt, createDDA, LV_D, BETA, createBandit, SHOTS };
 })();
 if (typeof module !== 'undefined') module.exports = FutmesaAI;

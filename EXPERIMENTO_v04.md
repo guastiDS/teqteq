@@ -61,3 +61,10 @@ Premissa: daqui a 6 semanas o experimento fracassou. O que deu errado?
 | 13 | **Privacidade/LGPD**: apelido + aparelho + horário identificam alguém | Baixa | Médio | Fácil | Apelido opcional; aviso na página do itch; não publicar dados crus | — | Anonimizar o apelido no dataset publicado | **Baixo** |
 
 **Prioridade de ação antes de divulgar:** #2 (validação e limite no Apps Script), #5 (definição da métrica, feita acima) e #4 (kill switch documentado). Depois, #1 e #3 viram rotina semanal.
+
+
+## Adendo 30/12/2026 — período v0.5
+- O braço `adapt` passa a incluir o **bandit** (Thompson sampling por tipo de bola, por aparelho), além do DDA. O braço `fixed` não muda.
+- Os dados da v0.4.x e da v0.5 são analisados **separadamente**: são tratamentos diferentes.
+- Métrica nova de mecanismo (não de decisão): no braço adapt, a taxa de pontos do bot por tipo de bola ao longo do tempo (`bLog`), para ver se o bandit encontra pontos fracos reais.
+- Checagem pendente do desbalanceamento (9 × 16 aparelhos na v0.4.x): o sorteio por paridade do hash é justo em teoria; acompanhar se o desequilíbrio persiste com mais aparelhos.

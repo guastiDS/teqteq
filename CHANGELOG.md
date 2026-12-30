@@ -3,6 +3,29 @@
 Métricas do judge: `node src/sim.js 300 <esq> <dir>` (5 seeds × 60 pontos).
 "humano:σ" = humano sintético (posicionamento assistido + erro de timing ~N(0,σ) em segundos).
 
+## v0.5 — 2026-12-30 · o bot aprende seu ponto fraco + força por timing
+**1. Bandit ("o bot aprende onde você erra")**, só no braço adaptativo
+- O bot tem um cardápio de bolas (normal, funda, curta, alta, golpe forte, no contrapé). Para cada aparelho, ele mantém uma Beta(α, β) por tipo de bola e escolhe por **Thompson sampling**.
+- Recompensa: 1 se o jogador não devolveu (ponto do bot antes de a bola voltar), 0 se a bola voltou ou se o próprio chute do bot errou. Esquecimento γ = 0,98 por atualização, para acompanhar quem melhora.
+- 70% das escolhas vêm do bandit e 30% do repertório do nível (variedade). O bandit só usa as bolas que o nível atual permite: **o DDA decide quanto apertar, o bandit decide onde**.
+- O estado fica salvo no aparelho. Quando uma bola se destaca (média ≥ 0,40 depois de 8 lances), a lista de lances avisa "Bot percebeu: bola alta te incomoda".
+- Telemetria: `bLog` (bola escolhida, recompensa) e `bMean` (média por tipo de bola).
+
+**Juiz do bandit** (`tools/bandit_judge.js`, 400 pontos por cenário, adversário com ponto fraco plantado):
+| Ponto fraco plantado | Uso da bola fraca (aleatório → bandit) | Pontos do bot (aleatório → bandit) |
+|---|---|---|
+| bola alta, erra 60% | 9% → **69%** | 59% → **87%** |
+| golpe forte, erra 50% | 33% → **65%** | 67% → **74%** |
+| nenhum (controle) | — | 50% → 50% |
+Encontra o ponto fraco quando ele existe e não inventa vantagem quando não existe.
+
+**2. Força por timing** (feedback do Bernardo: "bola forte = bem no meio da testa, chute na veia = timing perfeito")
+- No ataque normal, a qualidade do contato (q) agora muda a bola: contato perfeito tira até 55% da margem sobre a rede (bola mais baixa e rápida) e reduz a imprecisão (σ × 0,7); contato torto sobe e espalha mais (σ × 1,5).
+- Com q ≥ 0,8, a tela mostra **"NA VEIA!"** (pé), **"TESTADA!"** (cabeça) ou **"NO TEMPO!"** (peito/coxa), e o lance vale +4 de XP. Num jogador simulado, isso acontece em 6% a 16% dos ataques.
+- Equilíbrio preservado: curva bot × bot igual à de antes (médio × médio 49%, médio × difícil 31%); juiz sem erros de invariante.
+
+**Experimento:** a v0.5 abre um **novo período**. O braço adaptativo passa a ser "adaptativo + bandit" (o tratamento é o pacote "bot que se ajusta e aprende"); o fixo segue igual. A análise separa por versão.
+
 ## v0.4.4 — 2026-12-23
 Feedback do Bernardo: *"Bicicleta não deveria ser possível no saque."*
 - A **recepção do saque** (a primeira posse depois do saque, que já exige 2 toques) não aceita mais golpe especial: nem bicicleta, nem peixinho, nem chute forte. Vale para o jogador e para o bot. A dica "Pulo + Ataque = BICICLETA" também não aparece mais nessa hora.

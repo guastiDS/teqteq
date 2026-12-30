@@ -30,6 +30,8 @@ flowchart LR
 - **Física e regras** (`src/core.js`): mesa de 2,75 m com curva, rede, quiques, bordas, 1–3 toques e falta de membro repetido. Não depende do navegador, roda também em Node.
 - **Bot com dificuldade contínua** (`src/ai.js`): reação, velocidade, erro, mira e repertório (bola curta, funda, alta, golpe especial) interpolados entre fácil, médio, difícil e expert.
 - **Bot adaptativo:** rating logístico atualizado a cada ponto, P(jogador vence) = σ(β·(θ − d)). O bot mira 55% de pontos para o jogador. O β = 2,5 foi calibrado na telemetria real (88% / 56% / 38% de pontos vencidos no fácil / médio / difícil).
+- **Bot que aprende seu ponto fraco (v0.5):** Thompson sampling por tipo de bola, por jogador. O controlador decide *quanto* apertar; o bandit, *onde*. Num teste com ponto fraco plantado, o uso da bola certa subiu de 9% para 69%.
+- **Força por timing (v0.5):** contato perfeito = bola mais baixa, rápida e precisa ("Na veia!", "Testada!").
 - **Telemetria:** cada partida vira uma linha (upsert por id), com ponto a ponto, golpes, erros, dificuldade do bot e a probabilidade prevista.
 - **Receptor endurecido** (`apps_script/Code.gs`): o endereço é público, então a defesa é em camadas — esquema, limite de taxa por aparelho, integridade da linha (dono, status e placar não regridem), flags de plausibilidade, proteção contra injeção de fórmula e um interruptor remoto do experimento. Tem 32 testes em `apps_script/test_code.js`.
 

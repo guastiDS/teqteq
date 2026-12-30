@@ -17,7 +17,7 @@ addEventListener('resize', resize); resize();
 const X = (x) => OX + x * S, Y = (y) => FY - y * S;
 
 // ---------- estado ----------
-const VERSION = '0.4.4';
+const VERSION = '0.5';
 const DEMO = /[?&]demo=1/.test(location.search); let demoBot = null;
 if (/[?&]clean=1/.test(location.search)) document.documentElement.classList.add('clean'); // captura de capa: sem HUD
 // Origem do link (?src=bola etc.) para separar grupos de jogadores na telemetria
@@ -93,6 +93,21 @@ if (TELEMETRY_URL && ARM_SRC === 'hash' && !DEMO) {
 }
 const dLabel = (d) => d < 0.2 ? 'fácil' : d < 0.35 ? 'entre fácil e médio' : d < 0.65 ? 'médio' : d < 0.85 ? 'entre médio e difícil' : d < 1.15 ? 'difícil' : d < 1.35 ? 'acima do difícil' : 'expert';
 let dda = null;
+// v0.5: no braço adaptativo, o bot também aprende ONDE o jogador erra (bandit por aparelho, salvo entre partidas)
+let bandit = null, banditPending = null, banditTop = null;
+const SHOT_PT = { normal: 'bola normal', deep: 'bola funda', short: 'bola curta', lob: 'bola alta', power: 'golpe forte', smart: 'bola no contrapé' };
+function banditReward(r) {
+  if (!bandit || !banditPending) return;
+  bandit.update(banditPending, r);
+  if (T) { T.bLog = T.bLog || []; if (T.bLog.length < 200) T.bLog.push([banditPending, r ? 1 : 0]); }
+  banditPending = null;
+  try { store.set('futmesa-bandit', bandit.state); } catch (e) {}
+  // quando uma bola se destaca, o jogo conta o que o bot percebeu
+  if (bandit.state.n >= 8) {
+    let best = null, bm = 0; for (const k of AI.SHOTS) { const m = bandit.mean(k); if (m > bm) { bm = m; best = k; } }
+    if (best && best !== banditTop && bm >= 0.4) { banditTop = best; feed('Bot percebeu: ' + SHOT_PT[best] + ' te incomoda', 0, 'help'); }
+  }
+}
 
 // ---------- som / vibração ----------
 let ac = null;
@@ -230,8 +245,9 @@ function newGame() {
     // habilidade estimada do jogador (θ) persiste entre partidas neste aparelho
     const sk = store.get('futmesa-skill', null);
     dda = AI.createDDA({ d0: AI.LV_D[settings.lv], theta: sk && sk.n >= 10 ? sk.theta : null, n: sk && sk.n >= 10 ? Math.min(sk.n, 40) : 0 });
-    bot = AI.createBot(BOT, () => dda.d, (Math.random() * 1e9) | 0);
-  } else { dda = null; bot = AI.createBot(BOT, DEMO ? 'demo' : settings.lv, (Math.random() * 1e9) | 0); }
+    bandit = AI.createBandit(store.get('futmesa-bandit', null), (Math.random() * 1e9) | 0); banditPending = null; banditTop = null;
+    bot = AI.createBot(BOT, () => dda.d, (Math.random() * 1e9) | 0, { bandit });
+  } else { dda = null; bandit = null; bot = AI.createBot(BOT, DEMO ? 'demo' : settings.lv, (Math.random() * 1e9) | 0); }
   $('start').hidden = true; $('end').hidden = true; $('coach').hidden = true; $('skipBtn').hidden = true; $('hud').hidden = false; $('resumeBtn').hidden = true;
   paused = false; running = true;
   newTelemetry('match'); if (dda) { T.d0 = dda.d; T.th0 = +dda.theta.toFixed(3); } resetFeed(); $('feed').hidden = false; checkRotate(); save();
@@ -340,6 +356,12 @@ function handleEvents(batch) {
   for (const e of batch) {
     if (e.type === 'touch' && e.side === ME) { buzz(e.move ? 40 : 12); if (T) { T.contacts[e.zone]++; if (e.move) { T.moves = T.moves || {}; T.moves[e.move] = (T.moves[e.move] || 0) + 1; ptMoves.push(e.move[0] + (e.q != null ? Math.round(e.q * 10) : '')); } } }
     if (e.type === 'touch' && e.move) { g.players[e.side].lastMoveBike = e.move === 'bicicleta'; } 
+    if (e.type === 'touch' && e.side === BOT && e.kind === 'attack' && bandit && mode === 'match') banditPending = bot.lastShot || 'normal';
+    if (e.type === 'touch' && e.side === ME && e.kind === 'attack' && !e.move && mode === 'match' && (e.q || 0) >= 0.8) {
+      const nm = e.zone === 'pe' ? 'NA VEIA!' : e.zone === 'cabeca' ? 'TESTADA!' : 'NO TEMPO!';
+      moveFx = { side: ME, name: nm, sub: 'bola mais forte', good: true, bad: false, t: 0.7 }; beep(660, 0.08, 0.08, 'square');
+      feed(nm.charAt(0) + nm.slice(1).toLowerCase(), 4, 'good'); if (T) T.timing = (T.timing || 0) + 1;
+    }
     if (e.type === 'touch' && e.side === ME && e.kind === 'attack') { const lx = landingX(g.ball.x, g.ball.y, g.ball.vx, g.ball.vy); landFx = lx === null ? null : { x: lx, t: 1.1 }; }
     if (e.type === 'touch' && e.side === ME && mode === 'match') poss.push({ zone: e.zone, move: e.move });
     if (e.type === 'touch' && e.side === ME && e.move && mode === 'match') { const qq = e.q == null ? 0.5 : e.q; feed(MOVE_LABEL[e.move] + (qq >= 0.7 ? ' perfeita' : qq < 0.4 ? ' torta' : ''), qq >= 0.7 ? 10 : qq >= 0.4 ? 5 : 2, qq >= 0.7 ? 'good' : qq < 0.4 ? 'bad' : ''); }
@@ -361,6 +383,7 @@ function handleEvents(batch) {
     if (e.type === 'let') toast('Casquinhou!', e.n >= 2 ? 'Segunda bola na borda: ponto' : 'Bola na borda: ponto repetido');
     if (e.type === 'point') {
       const mine = e.winner === ME;
+      banditReward(!mine);
       const crosses = g.stats.crosses - crossesAt;
       if (mine) {
         streak++;
@@ -375,7 +398,7 @@ function handleEvents(batch) {
         const d0p = dda.d, before = dLabel(d0p); dda.update(mine); const after = dLabel(dda.d);
         g.cfg.timeScale = AI.speedAt(dda.d);
         store.set('futmesa-skill', { theta: +dda.theta.toFixed(3), n: dda.n });
-        if (T) { T.d1 = +dda.d.toFixed(2); T.th1 = +dda.theta.toFixed(3); T.nSkill = dda.n; }
+        if (T) { T.d1 = +dda.d.toFixed(2); T.th1 = +dda.theta.toFixed(3); T.nSkill = dda.n; if (bandit) T.bMean = Object.fromEntries(AI.SHOTS.map((k) => [k, +bandit.mean(k).toFixed(2)])); }
         if (after !== before) feed((dda.d > d0p ? 'Bot subiu: ' : 'Bot aliviou: ') + after, 0, 'help');
       }
       crossesAt = g.stats.crosses; pointStart = g.t;
@@ -801,7 +824,7 @@ function frame(now) {
     F.step(g, dt, inputs);
     const batch = g.events.splice(0);
     handleEvents(batch);
-    if (mode === 'training') trainingTick(dt * g.cfg.timeScale, batch); else { updateHud(); moveHint(dt); watchCombo(); }
+    if (mode === 'training') trainingTick(dt * g.cfg.timeScale, batch); else { updateHud(); moveHint(dt); watchCombo(); if (banditPending && g.phase === 'receive' && g.r.toPlay === BOT) banditReward(false); }
   } else { pressJ = pressC = pressA = false; }
   if (fixT > 0) fixT -= dt;
   if (toastT > 0) { toastT -= dt; if (toastT <= 0) $('toast').classList.remove('on'); }

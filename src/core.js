@@ -132,7 +132,9 @@ const FutmesaCore = (() => {
     }
     ha = Math.max(by + 0.05, NET_TOP + C.R + margin);
     const flatOk = !!out;
-    if (!flatOk) { move = null; ha = Math.max(by + 0.05, NET_TOP + C.R + ({ cabeca: 0.06, peito: 0.12, coxa: 0.2, pe: 0.24 }[zone] ?? 0.22) + (lob ? 0.75 : 0)); } // rasante impossível: vira ataque normal
+    // força por timing (v0.5): no ataque normal, contato perfeito (q→1) tira até 55% da margem sobre a rede = bola mais baixa e rápida
+    const tq = lob ? 1 : 1.45 - 0.9 * Math.max(0, Math.min(1, q));
+    if (!flatOk) { move = null; ha = Math.max(by + 0.05, NET_TOP + C.R + ({ cabeca: 0.06, peito: 0.12, coxa: 0.2, pe: 0.24 }[zone] ?? 0.22) * tq + (lob ? 0.75 : 0)); } // rasante impossível: vira ataque normal
     for (let k = 0; k < 30 && !flatOk; k++) {
       const vy0 = Math.sqrt(2 * C.G * Math.max(0.001, ha - by));
       const t1 = vy0 / C.G, t2 = Math.sqrt(2 * Math.max(0.001, ha - ty) / C.G), T = t1 + t2;
@@ -143,7 +145,7 @@ const FutmesaCore = (() => {
       if (netOk && (t0 < 0 || clearsOwnTable(bx, by, vx, vy0, Math.min(t0, T)))) break;
       ha += 0.07;
     }
-    const sig = move ? MOVES[move].sig * (1.6 - q) : ({ pe: 0.05, coxa: 0.04, peito: 0.045, cabeca: 0.065 }[zone] ?? 0.05);
+    const sig = move ? MOVES[move].sig * (1.6 - q) : ({ pe: 0.05, coxa: 0.04, peito: 0.045, cabeca: 0.065 }[zone] ?? 0.05) * (lob ? 1 : 1.5 - 0.8 * q);
     out.vx *= 1 + sig * rand.normal(); out.vy *= 1 + 0.6 * sig * rand.normal();
     out.move = move;
     return out;
